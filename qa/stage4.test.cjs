@@ -242,3 +242,51 @@ test('video selection starts local processing only, never auto-uploads to SAM3D'
   assert.ok(byId('extract-input').hidden);
   assert.equal(byId('files-input').hidden, false);
 });
+
+test('subject acquisition prefers a prominent central dancer, preserves off-centre solos', () => {
+  const {preferCenter, follows} = require('../extract.js');
+  const side = {x:.79, y:.39, size:.20}, lead = {x:.51, y:.36, size:.25};
+  const aspect = .62;
+  assert.equal(preferCenter(side, lead, aspect), true);
+  assert.equal(preferCenter(side, null, aspect), false);
+  assert.equal(preferCenter(side, {...lead,size:.12}, aspect), false);
+  assert.equal(preferCenter({...side,x:.66}, {...lead,x:.6}, aspect), false);
+  assert.equal(preferCenter(null, lead, aspect), true);
+  assert.equal(follows(null, side, aspect, 0), true);
+  assert.equal(follows(lead, side, aspect, 0), false);
+  assert.equal(follows(lead, null, aspect, 1), false);
+  assert.equal(follows(lead, {...lead, x:.55}, aspect, 2), true);
+  assert.equal(follows(lead, {...lead, size:.48}, aspect, 0), false);
+  assert.equal(follows(lead, {...lead, x:.63}, 16/9, 0), false);
+});
+
+test('a cropped leg or an unverified position cannot produce a rendered pose or fill a gap', () => {
+  const {readPose, makeTrack, follows, preferCenter} = require('../extract.js');
+  const landmarks = Array.from({length:33}, (_, i) => ({
+    x: .5 + (i%2 ? .04 : -.04), y: .1 + i/40, visibility: .92
+  }));
+  const result = {
+    landmarks:[landmarks],
+    worldLandmarks:[landmarks.map(({x,y})=>({x:x-.5, y, z:0}))]
+  };
+  const seen = readPose(result, .62);
+  assert.ok(seen.pose && seen.image);
+  assert.equal(readPose({}, .62), null);
+  landmarks[27].y = 1.01;
+  const cropped = readPose(result, .62);
+  assert.equal(cropped.invalid_reason, 'legs_occluded_or_truncated');
+  assert.equal(preferCenter(seen, cropped, .62), false);
+  assert.equal(follows(seen, cropped, .62, 1), false);
+  landmarks[27].y = .85;
+  landmarks[27].visibility = landmarks[28].visibility = .4;
+  assert.deepEqual(readPose(result,.62), cropped);
+  const samples = [seen, cropped, null, {invalid_reason:'motion_jump'}, seen];
+  const track = makeTrack(samples, 15);
+  assert.deepEqual(track.frames.map(f=>f.valid), [true,false,false,false,true]);
+  assert.equal(track.frames[1].invalid_reason, cropped.invalid_reason);
+  assert.equal(track.frames[3].invalid_reason, 'motion_jump');
+  assert.deepEqual(track.frames[3].joints_3d, {});
+  assert.equal(track.frames[4].timestamp, 4/15);
+  assert.deepEqual(track.metadata.image_landmarks, [seen.image,null,null,null,seen.image]);
+  assert.throws(()=>makeTrack([cropped, null, seen],15), /没有足够的全身动作/);
+});

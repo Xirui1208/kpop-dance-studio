@@ -30,13 +30,13 @@
       $('preview').hidden = input !== 'pair';
       $('upload-title').textContent = {extract:'单人练习', pair:'双视频对照', files:'导入已有动作'}[input];
       $('solo-info').textContent = local
-        ? '选好后自动生成 3D 动作。请用单人全身视频，最长 2 分钟。'
+        ? '选好视频后自动生成 3D 动作。多人同框时优先跟踪开头靠近画面中央的舞者。'
         : '由组员的 SAM3D 服务提取，完成后显示标准化视频和 3D 人偶。';
       $('cancel-task').textContent = local ? '停止分析' : source === 'files' ? '停止导入' : '停止等待';
       let note;
       if (source === 'files') note = '文件仅在本机读取。双人对照需要两组配套文件。';
       else if (source === 'configure') note = '请先连接分析服务，或直接预览两段视频。';
-      else if (local) note = '本机 MediaPipe 估算 · 视频不上传。' + (single ? '多人或遮挡会影响识别。' : '每段最长 2 分钟。');
+      else if (local) note = '本机 MediaPipe 估算 · 视频不上传。' + (single ? '建议单人全身入镜，最长 2 分钟。' : '每段最长 2 分钟。');
       else note = '确认后将视频发送到 ' + base + '。';
       if (location.protocol === 'file:' && local) {
         note = '请通过网站使用自动识别。离线时可直接导入已有结果或预览两段视频。';

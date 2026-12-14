@@ -20,12 +20,19 @@
   };
   const names = ['hips', 'spine', 'neck', 'head', ...Object.keys(jointIds)];
   const average = (a, b) => a.map((n, i) => (n + b[i]) / 2);
-  function readPose(result) {
+  function readPose(result, aspect) {
     const points = result.worldLandmarks?.[0],
       screen = result.landmarks?.[0];
     if (!points || !screen || points.length < 29 || screen.length < 29) return null;
     const good = i => points[i] && [points[i].x, points[i].y, points[i].z].every(Number.isFinite) && screen[i] && (screen[i].visibility ?? 1) > .30 && screen[i].x > -.03 && screen[i].x < 1.03 && screen[i].y > -.03 && screen[i].y < 1.03;
-    if (![11, 12, 23, 24].every(good) || Object.values(jointIds).filter(good).length < 10) return null;
+    // A close-up may pass the 10/12 rule with two extrapolated ankles.
+    if (![11, 12, 23, 24].every(good)) return null;
+    if (![25, 26, 27, 28].every(good) ||
+        [27, 28].some(i => screen[i].y > 1 || screen[i].y < 0) ||
+        ![27, 28].some(i => (screen[i].visibility ?? 1) > .55)) {
+      return {invalid_reason: 'legs_occluded_or_truncated'};
+    }
+    if (Object.values(jointIds).filter(good).length < 10) return null;
     const point = i => [points[i].x, -points[i].y, -points[i].z];
     const pose = {};
     for (const [name, id] of Object.entries(jointIds)) pose[name] = point(id);
@@ -33,9 +40,59 @@
     pose.neck = average(point(11), point(12));
     pose.spine = average(pose.hips, pose.neck);
     pose.head = average(point(7), point(8));
-    return Object.values(pose).every(p => p.every(Number.isFinite)) ? pose : null;
+    if (!Object.values(pose).every(p => p.every(Number.isFinite))) return null;
+    const xy = i => [screen[i].x, screen[i].y];
+    const image = Object.fromEntries(Object.entries(jointIds).map(([k, i]) => [k, xy(i).map(v => Number(v.toFixed(5)))]));
+    image.neck = average(image.left_shoulder, image.right_shoulder);
+    image.head = average(xy(7), xy(8));
+    const hips = average(image.left_hip, image.right_hip);
+    const [x, y] = average(image.neck, hips);
+    // Distances in units of video height, including in portrait recordings.
+    const size = Math.hypot((hips[0] - image.neck[0]) * aspect, hips[1] - image.neck[1]);
+    return {pose, image, x, y, size};
   }
-  function makeTrack(raw, fps, screenPoints) {
+  function follows(last, next, aspect, missed) {
+    if (!next || next.invalid_reason) return false;
+    if (!last) return true;
+    const distance = Math.hypot((next.x - last.x) * aspect, next.y - last.y);
+    return distance < last.size * (.48 + Math.min(missed, 5) * .07) + .015 &&
+      next.size > last.size * .58 && next.size < last.size * 1.6;
+  }
+  function preferCenter(full, center, aspect) {
+    if (!center || center.invalid_reason || Math.abs(center.x - .5) > .14) return false;
+    if (!full || full.invalid_reason) return true;
+    // A partly masked view of the same off-centre solo dancer is not a new subject.
+    return Math.abs(full.x - center.x) * aspect > .45 * full.size &&
+      center.size >= .8 * full.size && Math.abs(center.x - .5) + .08 < Math.abs(full.x - .5);
+  }
+  function focusFrame(ctx, mid, acquiring) {
+    // Fade the sides only on the inference canvas. Keep the original coordinates,
+    // aspect ratio and the complete video for playback and keyframe annotations.
+    const {width, height} = ctx.canvas;
+    const radius = Math.min(.44, (acquiring ? .13 : .165) * height / width);
+    const fade = Math.min(.06, radius * .4);
+    const gradient = ctx.createLinearGradient((mid - .5) * width, 0, (mid + .5) * width, 0);
+    for (const side of [-1, 1]) {
+      gradient.addColorStop(.5 + side * (radius - fade), 'rgba(99,99,99,0)');
+      gradient.addColorStop(.5 + side * (radius + fade), 'rgba(99,99,99,.98)');
+    }
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+  }
+  function detect(model, canvas, time) {
+    let result;
+    try {
+      result = model.detectForVideo(canvas, time);
+      return readPose(result, canvas.width / canvas.height);
+    } catch (error) {
+      console.error(error);
+      throw Error('本机动作识别中断。请使用较短的单人视频重试。');
+    } finally {
+      result?.close?.();
+    }
+  }
+  function makeTrack(samples, fps) {
+    const raw = samples.map(s => s?.pose);
     const observed = raw.filter(Boolean);
     if (observed.length < 2) throw Error('没有足够的全身动作。请使用光线充足、全身入镜的单人视频。');
     // Place the lowest ankle on the floor. Smooth only consecutive detections.
@@ -54,7 +111,8 @@
         frame_idx: i,
         timestamp: i / fps,
         valid: !!pose,
-        joints_3d: joints
+        joints_3d: joints,
+        invalid_reason: samples[i]?.invalid_reason
       };
     });
     return KpopMotion.parse({
@@ -66,7 +124,7 @@
       metadata: {
         engine: 'MediaPipe Pose Landmarker Lite',
         video_time_offset_s: 0,
-        image_landmarks: screenPoints
+        image_landmarks: samples.map(s => s?.image ?? null)
       }
     });
   }
@@ -122,7 +180,7 @@
     video.muted = true;
     video.playsInline = true;
     video.preload = 'auto';
-    let model;
+    let model, probe;
     try {
       report('读取视频…', 0);
       await waitVideo(video, 'loadeddata', signal, () => {
@@ -143,36 +201,53 @@
         alpha: false
       });
       if (!ctx) throw Error('无法读取视频画面，请关闭其他播放页面后重试。');
-      const poses = [],
-        screenPoints = [];
+      const samples = [];
+      const aspect = canvas.width / canvas.height;
+      let last = null, missed = 0, focus = null;
       for (let i = 0; i < count; i++) {
         if (signal.aborted) throw Error('已停止分析');
         if (i) await waitVideo(video, 'seeked', signal, () => {
           video.currentTime = i / fps;
         });
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        let result;
-        try {
-          result = model.detectForVideo(canvas, Math.round(i * 1000 / fps));
-        } catch (error) {
-          console.error(error);
-          throw Error('本机动作识别中断。请使用较短的单人视频重试。');
+        const time = Math.round(i * 1000 / fps);
+        if (focus !== null) focusFrame(ctx, focus, false);
+        let person = detect(model, canvas, time);
+        const jumped = last && person?.pose && !follows(last, person, aspect, missed);
+        const checkCenter = !last && (!person?.pose || Math.abs(person.x - .5) > .14);
+        if (focus === null && (checkCenter || jumped)) {
+          // Use independent VIDEO state so a lock on a background dancer cannot
+          // bias the second look. Retain the full view for a lone dancer at the side.
+          probe ??= await createModel();
+          if (signal.aborted) throw Error('已停止分析');
+          const mid = last?.x ?? .5;
+          focusFrame(ctx, mid, true);
+          const other = detect(probe, canvas, time);
+          if (last ? follows(last, other, aspect, missed) : preferCenter(person, other, aspect)) {
+            model.close();
+            model = probe;
+            probe = null;
+            person = other;
+            focus = mid;
+          }
         }
-        poses.push(readPose(result));
-        const lm = result.landmarks?.[0];
-        if (poses[i]) {
-          const points = Object.fromEntries(Object.entries(jointIds).map(([k, id]) => [k, [Number(lm[id].x.toFixed(5)), Number(lm[id].y.toFixed(5))]]));
-          points.neck = average(points.left_shoulder, points.right_shoulder);
-          points.head = average([lm[7].x, lm[7].y], [lm[8].x, lm[8].y]);
-          screenPoints.push(points);
-        } else screenPoints.push(null);
-        result.close?.();
+        if (person?.pose && !follows(last, person, aspect, missed)) person = {invalid_reason: 'motion_jump'};
+        if (person?.pose) {
+          last = person;
+          missed = 0;
+          // Follow sustained lateral movement without chasing each shoulder sway.
+          if (focus !== null && Math.abs(person.x - focus) * aspect > .06) focus += .3 * (person.x - focus);
+          probe?.close();
+          probe = null;
+        } else missed++;
+        samples.push(person);
         if (i % 3 === 0 || i + 1 === count) {
           report('正在提取动作 · ' + (i + 1) + ' / ' + count + ' 帧', 100 * (i + 1) / count);
         }
       }
-      return makeTrack(poses, fps, screenPoints);
+      return makeTrack(samples, fps);
     } finally {
+      probe?.close();
       model?.close();
       video.removeAttribute('src');
       video.load();
@@ -224,4 +299,5 @@
     run,
     clear: () => recent.clear()
   };
+  if (typeof module !== 'undefined') module.exports = {readPose, preferCenter, follows, makeTrack};
 })();
