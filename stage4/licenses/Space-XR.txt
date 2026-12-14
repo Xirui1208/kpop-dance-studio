@@ -1,0 +1,14 @@
+Space-XR BVH Database · OptiTrack captures
+VISGRAF Lab, IMPA / Space-XR team. Performer credited on the source page as Thaisa Martins.
+https://visgraflab.impa.br/dance/?p=1
+Creative Commons Attribution–ShareAlike 4.0 International (CC BY-SA 4.0)
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Short Indian Dance
+https://visgraflab.impa.br/dance/wp-content/uploads/2023/09/thaise-india-dance-loop.bvh
+Pop Dance Loop
+https://visgraflab.impa.br/dance/wp-content/uploads/2023/09/ladinho.bvh
+Accent Improvisation
+https://visgraflab.impa.br/dance/wp-content/uploads/2023/09/thaisa-acentos.bvh
+
+Changes in MOVA R01: selection of excerpts, alignment and centering, resampling from 100 to 50 Hz, retargeting onto the R01 skeleton, foot placement, neutral head-yaw calibration for Short Indian Dance, and synthetic finger articulation. Original files are included under capture/. These adaptations, including motion JSON and the combined animated GLB, are shared under CC BY-SA 4.0. When reusing, retain this attribution, indicate changes and share adaptations under the same license. Original authors do not endorse MOVA. The CC0 skeleton data and independent program dependencies retain their own licenses.

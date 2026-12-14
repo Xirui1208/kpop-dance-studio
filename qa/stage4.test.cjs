@@ -1,0 +1,179 @@
+// No recordings or stored scores. Set KPOP_MOTION to test with an actual Stage4 export.
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+global.window=global;
+require('../vendor/stage4.js');
+require('../motion.js');
+require('../compare.js');
+require('../api.js');
+const M=KpopMotion, compare=KpopCompare.compare;
+const file=process.env.KPOP_MOTION;
+const run=(title,fn)=>test(title,{skip:!file && 'Set KPOP_MOTION to a motion recording'},fn);
+const real=()=>M.parse(JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'')));
+
+test('local player contains all runtime components',()=>{
+  assert.equal(typeof KpopStageRuntime.DanceStage3D,'function');
+  for(const item of ['pose_landmarker_lite.task','vision_bundle.mjs','wasm/vision_wasm_internal.wasm','wasm/vision_wasm_nosimd_internal.wasm']) {
+    assert.ok(fs.statSync(path.join(__dirname,'../vendor/vision',item)).size>10000);
+  }
+});
+test('the UI uses real input and valid element IDs',()=>{
+  const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+  const html=read('index.html');
+  const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+  assert.equal(new Set(ids).size,ids.length);
+  for(const [,id] of (read('app.js')+read('keyframe.js')).matchAll(/\$\('([^']+)'\)/g)) {
+    assert.ok(ids.includes(id)||['playhead','tracking-head'].includes(id),id);
+  }
+  assert.doesNotMatch(html,/<video[^>]+src=|<source\b/);
+  for(const [,f] of html.matchAll(/<script src="([^"]+)"/g)) assert.ok(read(f).length>0);
+});
+test('invalid and empty inputs do not yield a result',()=>{
+  assert.throws(()=>M.parse({frames:[]}));
+  assert.throws(()=>KpopAPI.validate({duration_ms:1000},'http://localhost'));
+  assert.throws(()=>KpopAPI.baseURL('file:///'));
+});
+run('real recording compared against itself, with missing frames excluded',()=>{
+  const t=real();
+  const r=compare(t,t);
+  assert.equal(r.metrics.scores.total,100);
+  assert.equal(r.metrics.mirrored,false);
+  assert.equal(r.report.cards.length,0);
+  assert.deepEqual(r.alignment.at(-1),[r.duration_ms,r.duration_ms]);
+  assert.equal(t.metadata?.source_video,undefined);
+  for(const [ms,error] of r.metrics.curve) {
+    if(M.at(t,ms/1000).valid===false) assert.equal(error,null);
+    else if(error!==null) assert.equal(error,0);
+  }
+  assert.throws(()=>M.checkDuration(t,t.duration+5));
+});
+run('translation and body scaling leave scores unchanged',()=>{
+  const t=real(),u=real();
+  for(const f of u.frames) for(const p of Object.values(f.joints_3d)) {
+    for(let i=0;i<3;i++) p[i]=1.17*p[i]+(i+1)*.4;
+  }
+  assert.equal(compare(t,u).metrics.scores.total,100);
+});
+run('both horizontal reflection conventions are recognized on an asymmetric clip',()=>{
+  for(const swap of [true,false]) {
+    const t=real(),u=real();
+    if(u.metadata) delete u.metadata.unmirror_applied;
+    for(const f of u.frames) f.joints_3d=Object.fromEntries(Object.entries(f.joints_3d).map(([k,[x,y,z]])=>[
+      swap?k.replace(/^(left|right)_/,m=>m==='left_'?'right_':'left_'):k,[-x,y,z]]));
+    const r=compare(t,u);
+    assert.equal(r.metrics.mirrored,true);
+    assert.equal(r.metrics.swapped,swap);
+    assert.equal(r.metrics.scores.total,100);
+  }
+});
+run('delaying a recording lowers rhythm and generates monotone time mapping',()=>{
+  const t=real(),u=real();
+  const delay=Math.round(t.fps*.25);
+  u.frames=t.frames.map((f,i)=>({...t.frames[Math.max(0,i-delay)],timestamp:f.timestamp,frame_idx:f.frame_idx}));
+  const r=compare(t,u);
+  assert.ok(r.metrics.scores.rhythm<95);
+  assert.ok(r.report.cards.length && r.report.cards.length<=5);
+  assert.ok(r.alignment.some(([a,b])=>a-b>130));
+  for(let i=1;i<r.alignment.length;i++){
+    assert.ok(r.alignment[i][0]>r.alignment[i-1][0]);
+    assert.ok(r.alignment[i][1]>=r.alignment[i-1][1]);
+  }
+  for(const i of r.metrics.intervals) {
+    assert.ok(i.start_ms<=i.peak_ms && i.peak_ms<i.end_ms && i.end_ms<=r.duration_ms);
+    assert.ok(r.report.cards.some(c=>c.interval_id===i.id));
+  }
+});
+run('one usable frame or broken chronology cannot produce a score',()=>{
+  const t=real(),u=real();
+  for(const f of u.frames.slice(1)) { f.valid=false;f.joints_3d={}; }
+  assert.throws(()=>compare(t,u));
+  t.frames[1].timestamp=t.frames[0].timestamp;
+  assert.throws(()=>M.parse(t));
+});
+
+test('pair preferences cannot redirect a single video to another model', async () => {
+  for (const pair of ['sam3d','team','browser']) {
+    assert.equal(KpopAPI.routeInput('extract', pair, ''), 'configure');
+    assert.equal(KpopAPI.routeInput('extract', pair, 'http://localhost'), 'sam3d');
+    assert.equal(KpopAPI.routeInput('files', pair, ''), 'files');
+    assert.equal(KpopAPI.routeInput('pair', pair, 'http://localhost'), pair);
+  }
+  assert.equal(KpopAPI.routeInput('pair', 'sam3d', ''), 'configure');
+  require('../extract.js');
+  await assert.rejects(KpopExtract.run([new Blob()]), /仅供双视频/);
+});
+
+run('single dancer preserves Stage4 coordinates, timing, identity and every gap', () => {
+  const source = JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));
+  const data = M.parse(structuredClone(source));
+  const session = M.session({data, url:'blob:normalized'}, null);
+  assert.equal(session.single,true);
+  assert.equal(session.motion.reference,null);
+  const track = M.fromTrack(session.motion.user);
+  assert.equal(track, data);
+  assert.equal(track.fps,source.fps);
+  assert.equal(track.frames.length,source.frames.length);
+  for (const [i, f] of source.frames.entries()) {
+    const p = M.at(track,f.timestamp);
+    assert.equal(p.frame_idx,f.frame_idx);
+    assert.equal(p.timestamp,f.timestamp);
+    assert.equal(p.valid,f.valid);
+    assert.equal(p.invalid_reason ?? null, f.invalid_reason ?? null);
+    assert.deepEqual(p.joints_3d,f.joints_3d);
+    if (p.valid === false) assert.deepEqual(p.joints_3d,{});
+    if (i) assert.equal(M.at(track,(source.frames[i-1].timestamp+f.timestamp)/2), track.frames[i-1]);
+  }
+  assert.equal(M.spans(track).reduce((n,s)=>n+s.count,0),source.frames.length);
+});
+
+const video = process.env.KPOP_VIDEO;
+test('motion-jobs contract returns the normalized video and its original motion without rerunning inference',
+  {skip:!(video && file) && 'Set KPOP_VIDEO and KPOP_MOTION to a matching recording'}, async t => {
+    // Only the HTTP transport is stubbed. The recording and all poses come from external files.
+    const input = new File([fs.readFileSync(video)],path.basename(video),{type:'video/mp4'});
+    const data = real();
+    const base = 'http://localhost';
+    const valid = data.frames.filter(f=>f.valid!==false).length;
+    const result = {
+      normalized_video_url:'/outputs/normalized.mp4', motion_url:'outputs/stage4_motion.json',
+      frame_count:data.frames.length, valid_frame_count:valid,
+      missing_frame_count:data.frames.length-valid, fps:data.fps,
+      duration_seconds:data.duration+1/data.fps
+    };
+    let state = ['queued','running','succeeded'];
+    const job_id = 'test-contract';
+    t.mock.method(globalThis,'fetch',async (url, options) => {
+      assert.ok(options.signal);
+      switch (url) {
+        case base+'/api/motion-jobs':
+          assert.equal(options.method,'POST');
+          assert.deepEqual([...options.body.keys()],['video']);
+          assert.equal(options.body.get('video').size,input.size);
+          return Response.json({job_id,status:'queued'},{status:202});
+        case base+'/api/motion-jobs/'+job_id:
+          return Response.json({job_id,status:state.shift(),result});
+        case base+'/outputs/stage4_motion.json':
+          return new Response(fs.readFileSync(file));
+        default: throw Error('Unexpected request '+url);
+      }
+    });
+    const post = () => KpopAPI.extract(base,input,new AbortController().signal,()=>{});
+    const session = await post();
+    assert.equal(state.length,0);
+    assert.equal(session.user_url,base+result.normalized_video_url);
+    assert.equal(session.motion.reference,null);
+    assert.deepEqual(session.motion.user.frames,data.frames);
+    state = ['succeeded'];
+    result.frame_count++;
+    await assert.rejects(post(),/统计与动作文件不一致/);
+    state = ['failed'];
+    await assert.rejects(post(),/动作提取失败/);
+    state = ['queued'];
+    const abort = new AbortController();
+    await assert.rejects(KpopAPI.extract(base,input,abort.signal,msg=>{
+      if(msg.includes('排队'))abort.abort();
+    }),{name:'AbortError'});
+    assert.equal(state.length,0);
+  });

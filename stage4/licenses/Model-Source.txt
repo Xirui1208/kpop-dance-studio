@@ -1,0 +1,16 @@
+Quaternius · Universal Base Characters (Standard) · Superhero Male FullBody
+https://quaternius.com/packs/universalbasecharacters.html
+https://quaternius.itch.io/universal-base-characters
+CC0 1.0 Universal | https://creativecommons.org/publicdomain/zero/1.0/
+See Quaternius.txt for the source pack's license notice.
+
+GLB packaging and provenance
+https://github.com/programasweights/avatar/blob/main/ASSETS.md
+https://raw.githubusercontent.com/programasweights/avatar/main/public/assets/character.glb
+Upstream GLB SHA-256
+d6f3b64cab629f6ddca9ba063811aeffd3663a8a4e49ade47cd9505dc2bbd70f
+
+Stage4 ships the downloaded GLB byte for byte as src/assets/Quaternius.glb.
+The upstream GLB has matte jade material. Stage4 overrides the material in memory
+for white studio rendering, ghost overlays, and optional caller-supplied highlights.
+The original mesh, normals, weights, bind matrices and skeleton are retained.

@@ -1,0 +1,20 @@
+Mannequin.js 5.2.3 by Pavel Boytchev
+https://github.com/boytchev/mannequin.js
+https://registry.npmjs.org/mannequin-js/-/mannequin-js-5.2.3.tgz
+Upstream gitHead: c0808811426c48a5b55a3e8fdd7051e0ca90ca08
+Upstream package integrity: sha512-nAFGMy1WDtX41jKH64K/fAzfMFe/oNkcVxyWzIg5h6b8bisUvDldbJFOFf9HY3ZyRnnOF3MH1AKU+jxI6doHhA==
+Software license: GPL-3.0 (full text in mannequin-js.txt).
+
+Stage4 adaptation, 2026-12-14:
+The official parametric geometry and organ classes are vendored in src/vendor/mannequin/src.
+scene.js is replaced by an isolated THREE.Scene to avoid starting a global WebGL renderer,
+adding DOM elements, changing camera settings or running a second animation loop.
+HeadShape.js and ParametricShape.js guard TextureLoader in non-browser test environments.
+MannequinJsDriver.ts uses the official body surfaces, fits segment lengths to input
+landmarks, and supplies warm neutral materials. Body motion is position-driven;
+fingers keep the upstream relaxed pose when detailed hand retargeting is unavailable.
+No pretrained extraction model or source video is changed.
+The original Quaternius driver remains available for explicitly supplied modelUrl.
+
+Corresponding component source and build files are included under component/source.
+Standalone HTML is built using node scripts/integration-offline.mjs.

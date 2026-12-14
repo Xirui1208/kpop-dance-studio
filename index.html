@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>KPOP · 舞蹈复盘室</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2313141d'/%3E%3Cpath d='M13 44 24 18m-1 32 15-36M37 44 48 18' stroke='%23c5a2ff' stroke-width='8'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="studio.css">
+</head>
+<body>
+  <header class="mast">
+    <div class="wrap mastinner">
+      <a class="brand" href="#home" aria-label="KPOP 首页">
+        <span class="brandmark" aria-hidden="true"><i></i><i></i><i></i></span>KPOP
+      </a>
+      <nav aria-label="工作区">
+        <a href="#home">练习首页</a>
+        <a href="#review">复盘工作台</a>
+        <a href="#integration">分析设置</a>
+      </nav>
+      <button class="guide" id="help" aria-label="使用指南" title="使用指南"><span data-icon="help"></span><span>使用指南</span></button>
+    </div>
+  </header>
+  <main>
+    <section id="home" class="page">
+      <div class="hero">
+        <div class="hero-image"></div>
+        <div class="wrap hero-inner">
+          <div class="hero-copy">
+            <div class="eyebrow"><i></i> KINEMATIC POSE OBSERVATION PLATFORM</div>
+            <h1>舞蹈<span>复盘室</span></h1>
+            <p>跟着参考视频对准节拍，<br>旋转 3D 视角，看清每个动作的差距。</p>
+            <div class="hero-actions">
+              <button id="open-upload" class="primary"><span data-icon="sync"></span>双视频对照</button>
+              <button id="open-solo" class="glass"><span data-icon="film"></span>单人练习</button>
+            </div>
+            <button id="open-import"><span data-icon="layers"></span>导入已有动作文件<span data-icon="arrow"></span></button>
+          </div>
+        </div>
+        <div class="wrap privacy" id="privacy">单人练习使用 SAM3D · 导入已有结果无需上传</div>
+      </div>
+    </section>
+
+    <section id="review" class="page wrap workspace" hidden>
+      <div class="workspace-title">
+        <div class="sessiontitle">
+          <div class="titlerow"><h1 id="session-title">动作复盘</h1><span id="source-tag" class="chip"></span></div>
+          <p id="session-meta"></p>
+        </div>
+        <div class="tools">
+          <details id="exports" hidden>
+            <summary>导出结果<span data-icon="down"></span></summary>
+            <div id="export-links"></div>
+          </details>
+          <button id="clear-session" class="secondary">清空</button>
+          <button class="primary compact" id="review-upload"><span data-icon="upload"></span>新练习</button>
+        </div>
+      </div>
+      <div class="studio-layout">
+        <article class="panel player" aria-label="同步播放器">
+          <div class="panelhead">
+            <h2><span data-icon="sync"></span><span id="view-title">同步对照</span></h2>
+            <div class="player-options">
+              <label class="check"><input id="mirror" type="checkbox"><span data-icon="mirror"></span>镜面观看</label>
+              <button id="fullscreen" class="icon" title="全屏播放器" aria-label="全屏播放器"><span data-icon="expand"></span></button>
+            </div>
+          </div>
+          <div class="views">
+            <figure class="view" id="ref-view">
+              <div class="picture"><video id="ref-video" playsinline muted preload="auto"></video></div>
+              <figcaption class="cam"><i class="blue"></i>参考视频</figcaption>
+              <span class="timecode" id="ref-time">0.000 s</span>
+            </figure>
+            <figure class="view">
+              <div class="picture"><video id="user-video" playsinline muted preload="auto"></video></div>
+              <figcaption class="cam"><i class="pink"></i><span id="user-label">练习视频</span></figcaption>
+              <span class="timecode" id="user-time">0.000 s</span>
+            </figure>
+            <figure class="view stageview">
+              <div id="stage" class="picture" role="group" aria-label="三维动作舞台"></div>
+              <figcaption class="cam" id="stage-title">3D 人体</figcaption>
+              <div class="stagebuttons">
+                <button id="stage-style" aria-label="切换人体或骨架">骨架</button>
+                <select id="camera" aria-label="三维视角" title="选择自由视角可拖动旋转">
+                  <option value="front">正面</option><option value="left">左侧</option><option value="right">右侧</option>
+                  <option value="back">背面</option><option value="top">俯视</option><option value="free">自由</option>
+                </select>
+                <button id="stage-mode" title="切换并排或叠加">叠加</button>
+                <button id="stage-reset" title="恢复初始视角" aria-label="恢复初始视角"><span data-icon="reset"></span></button>
+              </div>
+              <span class="stagelegend" id="stage-legend"><i class="blue"></i>参考<i class="pink"></i>练习<i class="red"></i>偏差</span>
+            </figure>
+          </div>
+          <div class="transport">
+            <button id="play" aria-label="播放" title="播放 / 暂停（空格）" class="play"><span data-icon="play"></span></button>
+            <span id="clock" class="clock">00:00.000</span>
+            <input id="scrub" aria-label="播放时间" type="range" min="0" max="1" step="1" value="0">
+            <span id="duration" class="endtime">00:00</span>
+            <select id="speed" aria-label="播放速度">
+              <option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1" selected>1×</option>
+            </select>
+            <button id="sound" class="sound" title="切换参考声、练习声或静音">静音</button>
+            <button id="repeat" class="icon" title="循环播放" aria-label="循环播放" aria-pressed="false"><span data-icon="repeat"></span></button>
+          </div>
+          <p id="player-status" class="inline-status" role="status"></p>
+          <section class="chartpanel">
+            <div class="sectionhead">
+              <h2><span data-icon="activity"></span><span id="chart-title">动作误差</span></h2>
+              <span class="legend" id="chart-hint"><i class="red"></i>点击红区定位</span>
+            </div>
+            <div id="chart" class="chart"></div>
+            <div id="intervals" class="intervals"></div>
+          </section>
+        </article>
+        <aside class="inspector" id="motion-panel" hidden>
+          <section class="panel scores">
+            <div class="sectionhead"><h2>动作跟踪</h2><span class="muted" id="motion-fps"></span></div>
+            <div id="motion-stats"></div>
+            <p id="frame-readout"></p>
+            <div id="stepper" hidden>
+              <button id="step-back" type="button" title="左方向键">← 上一帧</button>
+              <button id="step-next" type="button" title="右方向键">下一帧 →</button>
+            </div>
+          </section>
+          <section class="panel report">
+            <div class="sectionhead"><h2>关键片段</h2><span class="muted">点击定位</span></div>
+            <div id="motion-cues"></div>
+          </section>
+        </aside>
+        <aside class="inspector" id="compare-panel">
+          <section class="panel scores">
+            <div class="sectionhead"><h2>动作评分</h2><span class="muted" id="score-origin"></span></div>
+            <div id="scores"></div>
+          </section>
+          <section class="panel report">
+            <div class="sectionhead"><h2><span data-icon="spark"></span>分段建议</h2><span class="muted" id="report-source"></span></div>
+            <div id="reports"></div>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <section id="integration" class="page wrap workspace" hidden>
+      <div class="workspace-title">
+        <h1>分析设置</h1>
+        <button id="refresh-status" class="secondary"><span data-icon="reset"></span>刷新状态</button>
+      </div>
+      <div class="board">
+        <article class="panel">
+          <h2>当前会话</h2>
+          <dl id="board-status"></dl>
+        </article>
+        <article class="panel">
+          <h2>处理方式</h2>
+          <form id="api-form">
+            <label for="engine">处理服务</label>
+            <select id="engine">
+              <option value="sam3d">SAM3D 提取服务 · 单视频和双视频</option>
+              <option value="team">团队分析服务 · 仅双视频</option>
+              <option value="browser">本机 MediaPipe · 仅双视频</option>
+            </select>
+            <p class="sub" id="engine-info"></p>
+            <div id="remote-options" hidden>
+              <label for="api-base">分析服务地址</label>
+              <input id="api-base" type="url" placeholder="http://127.0.0.1:8000">
+            </div>
+            <button class="primary compact" id="save-mode">保存设置</button>
+          </form>
+          <p id="api-status" role="status"></p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="upload-dialog" aria-labelledby="upload-title">
+    <form id="upload-form">
+      <div class="dialoghead">
+        <h2 id="upload-title">导入练习</h2>
+        <button type="button" id="close-upload" class="icon" aria-label="关闭"><span data-icon="close"></span></button>
+      </div>
+      <div class="input-tabs" aria-label="导入方式">
+        <button type="button" data-input="pair" aria-pressed="true">双视频对照</button>
+        <button type="button" data-input="files" aria-pressed="false">导入结果</button>
+        <button type="button" data-input="extract" aria-pressed="false">单视频提取</button>
+      </div>
+      <div id="pair-input">
+      <p class="sub">选择同一段编舞的示范与练习视频，尽量让全身入镜。</p>
+      <div class="filegrid">
+        <label class="filebox"><span data-icon="film"></span><b>参考视频</b><span id="ref-name">选择文件</span><input type="file" id="ref-file" accept="video/*,.mov,.mp4,.webm"></label>
+        <label class="filebox"><span data-icon="film"></span><b>练习视频</b><span id="user-name">选择文件</span><input type="file" id="user-file" accept="video/*,.mov,.mp4,.webm"></label>
+      </div>
+      <label id="goal-label" for="goal">练习目标</label>
+      <select id="goal"><option>综合复盘</option><option>手臂延展</option><option>节拍与重心</option><option>转场连贯性</option></select>
+      </div>
+      <div id="files-input" hidden>
+        <p class="sub">请选同一次任务的 normalized.mp4 和 stage4_motion.json。播放器会直接读取动作时间戳。</p>
+        <div class="filegrid">
+          <label class="filebox"><b>标准化视频</b><span id="track-clip-name">选择 MP4</span><input type="file" id="track-clip" accept="video/*,.mp4,.webm"></label>
+          <label class="filebox"><b>Stage4 动作</b><span id="track-data-name">选择 JSON</span><input type="file" id="track-data" accept=".json,application/json"></label>
+        </div>
+        <label class="add-pair"><input type="checkbox" id="use-reference"> 加入参考视频与动作，进行双人对照</label>
+        <div class="filegrid" id="add-reference" hidden>
+          <label class="filebox"><b>参考视频</b><span id="standard-clip-name">选择视频</span><input type="file" id="standard-clip" accept="video/*,.mp4,.webm"></label>
+          <label class="filebox"><b>参考动作</b><span id="standard-data-name">选择 JSON</span><input type="file" id="standard-data" accept=".json,application/json"></label>
+        </div>
+      </div>
+      <div id="extract-input" hidden>
+        <p class="sub"><span id="solo-info">由 SAM3D 服务提取动作，完成后同步播放标准化视频与 3D 人体。</span></p>
+        <label id="solo-picker" class="filebox extract-box"><span data-icon="film"></span><b>舞蹈视频</b><span id="solo-file-name">选择文件</span><input type="file" id="solo-file" accept="video/*,.mp4,.mov,.webm"></label>
+      </div>
+      <button id="use-results" type="button" hidden>已有结果？直接导入</button>
+      <div id="task-box" role="status" aria-live="polite">
+        <span id="task-note"></span>
+        <progress id="task-progress" max="100" hidden></progress>
+      </div>
+      <div class="actions">
+        <button class="secondary" type="button" id="preview">本地预览</button>
+        <button id="submit-task" class="primary compact" type="submit">提交分析</button>
+        <button type="button" id="cancel-task" class="secondary" hidden>停止等待</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <div class="dialoghead">
+      <h2 id="help-title">使用指南</h2>
+      <button id="close-help" class="icon" aria-label="关闭指南"><span data-icon="close"></span></button>
+    </div>
+    <h3>选择视频</h3><p>双视频对照适合同一段编舞的参考和练习。尽量从同一拍开始，保持机位稳定、全身入镜。建议使用 H.264 MP4。</p>
+    <h3>只练一段</h3><p>用「导入结果」打开组员提供的标准化视频和 Stage4 动作文件。新视频需先在「分析设置」连接 SAM3D 服务，再选「单视频提取」。左右方向键可逐帧核对，灰色区间按原始记录隐藏人体。</p>
+    <h3>找到差异</h3><p>双视频会自动对齐动作。点击误差曲线或分段建议定位，选择 0.5× 或循环练习。缺少跟踪的时段会留空。评分衡量动作相似度，节奏依据匹配动作的时间差估算。</p>
+    <h3>换个角度看</h3><p>青色表示参考，白色表示练习。选「自由」可拖动旋转，「叠加」可对照关节。灰色时间段没有可靠动作。镜面观看只改变画面方向。</p>
+  </dialog>
+  <dialog id="keyframe-dialog" aria-labelledby="key-title">
+    <div class="dialoghead">
+      <h2 id="key-title">关键帧对照</h2>
+      <button id="close-keyframe" class="icon" aria-label="关闭对照"><span data-icon="close"></span></button>
+    </div>
+    <canvas id="stills" width="1040" height="584"></canvas>
+    <p id="key-observation" class="sub"></p>
+    <div id="coach-text" aria-live="polite"></div>
+    <div class="actions">
+      <button id="ask-coach" class="secondary" hidden>请本机模型分析</button>
+      <a class="primary compact" id="download-keyframe" download="comparison.jpg">保存关键帧</a>
+    </div>
+  </dialog>
+  <div id="notice" class="toast" role="status" hidden></div>
+  <script src="vendor/stage4.js"></script>
+  <script src="motion.js"></script>
+  <script src="stage.js"></script>
+  <script src="stage-adapter.js"></script>
+  <script src="api.js"></script>
+  <script src="extract.js"></script>
+  <script src="compare.js"></script>
+  <script src="keyframe.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

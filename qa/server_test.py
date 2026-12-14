@@ -1,0 +1,71 @@
+"""Check the shipped server in default mode. No recordings or ML services needed."""
+import http.client
+import json
+from pathlib import Path
+import sys
+import threading
+import unittest
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'server'))
+import motion_server as server
+import coach
+
+
+class LocalServer(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.httpd=server.make_server(0)
+        cls.thread=threading.Thread(target=cls.httpd.serve_forever,daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.thread.join()
+        cls.httpd.server_close()
+        cls.httpd.jobs.close()
+
+    def request(self,path,method='GET',headers=None):
+        conn=http.client.HTTPConnection('127.0.0.1',self.httpd.server_port,timeout=5)
+        try:
+            conn.request(method,path,headers=headers or {})
+            response=conn.getresponse()
+            return response.status,response.headers,response.read()
+        finally:
+            conn.close()
+
+    def test_local_only(self):
+        status,_,body=self.request('/api/health')
+        self.assertEqual(status,200)
+        info=json.loads(body)
+        self.assertEqual(info['mode'],'browser')
+        self.assertFalse(info['motion_jobs'])
+        self.assertIsNone(info['coach_model'])
+        self.assertEqual(self.request('/api/tasks','POST')[0],404)
+        for path in ('/api/motion-jobs','/api/coach'):
+            self.assertEqual(self.request(path,'POST')[0],503)
+        self.assertFalse(self.httpd.jobs.items)
+
+    def test_modules(self):
+        self.assertEqual(self.request('/')[0],200)
+        for path in server.STATIC:
+            self.assertTrue((ROOT/path).is_file(),path)
+        for ext,mime in [('.mjs','text/javascript'),('.wasm','application/wasm'),('.task','application/octet-stream')]:
+            path=next(p for p in server.STATIC if p.endswith(ext))
+            status,headers,body=self.request('/'+path,headers={'Range':'bytes=0-12'})
+            self.assertEqual((status,len(body)),(206,13))
+            self.assertEqual(headers['Content-Type'],mime)
+            self.assertEqual(body,(ROOT/path).read_bytes()[:13])
+
+    def test_extractor_errors(self):
+        with self.assertRaises(ValueError):
+            server.video_part('text/plain',b'')
+        with self.assertRaises(ValueError):
+            coach.advise('',{'image':'','measurement':'invalid'})
+        with self.assertRaises(ValueError):
+            coach.check_model('cloud')
+        self.assertEqual(self.request('/server/worker.py')[0],404)
+
+if __name__=='__main__':
+    unittest.main()

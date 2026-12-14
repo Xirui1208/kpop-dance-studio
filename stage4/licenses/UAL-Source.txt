@@ -1,0 +1,18 @@
+Quaternius Universal Animation Library (Standard) mannequin, CC0 1.0.
+This is the ordinary articulated mannequin, NOT the Universal Base Characters Superhero Male.
+Official source: https://quaternius.com/packs/universalanimationlibrary.html
+Distribution mirror: https://github.com/J-Ponzo/gltf-universal-animation-library
+Downloaded files:
+https://raw.githubusercontent.com/J-Ponzo/gltf-universal-animation-library/main/glTF/AnimationLibrary_Godot_Standard.gltf
+https://raw.githubusercontent.com/J-Ponzo/gltf-universal-animation-library/main/glTF/AnimationLibrary_Godot_Standard.bin
+https://raw.githubusercontent.com/J-Ponzo/gltf-universal-animation-library/main/LICENSE
+
+Stage4 packaging 2026-12-14:
+scripts/pack-ual.py removes bundled animations and unused binary ranges, then packs GLB.
+Mesh vertices, normals, skin weights, bind matrices, node transforms and hierarchy are preserved.
+UAL-Mannequin.glb: 614904 bytes.
+SHA256: cce1cb3e2b632d4cfa125cd73148e3d0a9f005eb7206dc650740f81b87f10338
+Original downloaded files are retained in src/assets/ual-source.
+At runtime bone names are aliased to the existing retargeting convention.
+Materials are overridden with neutral white. Self-shadow reception is disabled
+to avoid the shadow-map acne seen on the previous procedural mannequin.
