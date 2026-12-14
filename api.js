@@ -183,7 +183,8 @@
   // Single-video jobs are independent of the optional two-video service.
   function routeInput(input, pairEngine, samBase) {
     if (input === 'files') return 'files';
-    if (input === 'extract' || pairEngine === 'sam3d') return samBase ? 'sam3d' : 'configure';
+    if (input === 'extract') return samBase ? 'sam3d' : 'browser';
+    if (input === 'pair' && pairEngine === 'sam3d') return samBase ? 'sam3d' : 'configure';
     if (input === 'pair' && ['team', 'browser'].includes(pairEngine)) return pairEngine;
     throw Error('未选择有效的处理方式。');
   }

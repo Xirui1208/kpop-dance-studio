@@ -360,6 +360,16 @@ dialog::backdrop { background:#05040bbd;backdrop-filter:blur(6px);-webkit-backdr
 #stepper button { flex:1;background:#262533;color:#dcd8e7;border-radius:7px;padding:7px 3px;font-size:13px }
 #stepper button:hover:not(:disabled) { background:#38364b }
 #stepper button:disabled { opacity:.4;cursor:default }
-#use-results { color:var(--purple);margin-top:15px;font-size:14px }
-#use-results:hover { text-decoration:underline }
 #board-status dd, #api-status, .privacy { overflow-wrap:anywhere }
+
+/* The single-video choice is the main action. The entire card is a native picker. */
+#solo-picker { gap:9px;padding:28px 12px;border-radius:15px;margin:20px 0 13px;background:linear-gradient(145deg,#30283e,#221e30);border-color:#846fa6 }
+#solo-picker:hover,#solo-picker:focus-within,#solo-picker.chosen { border-color:var(--purple);background:#352b47 }
+#solo-picker b { font-size:16px;font-weight:600 }
+#solo-picker .lineicon { color:var(--purple);width:28px;height:28px;margin-bottom:3px }
+#solo-picker span { max-width:100%;min-width:0 }
+#solo-info { line-height:1.8 }
+#task-box { margin-bottom:14px }
+#task-progress { height:8px;border:none;border-radius:5px;overflow:hidden }
+#task-progress::-webkit-progress-bar { background:#38334a }
+#task-progress::-webkit-progress-value { background:var(--purple) }

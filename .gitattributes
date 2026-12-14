@@ -1,4 +1,5 @@
 docs/index.html -text -diff linguist-generated=true
 vendor/** -text linguist-vendored=true
+docs/vendor/** -text linguist-vendored=true
 *.glb binary
 *.jpg binary

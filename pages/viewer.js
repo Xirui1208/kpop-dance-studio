@@ -59,7 +59,6 @@
     stage = deck.mount($('stage'));
   }
   const M = KpopMotion;
-  let inputMode = 'pair';
   let s,
     ready = false,
     playing = false,
@@ -77,7 +76,7 @@
     stageFault = '',
     taskState = '尚未导入';
   const sources = {
-    browser: '双视频 · MediaPipe',
+    browser: '本机估算 · MediaPipe',
     import: 'Stage4 导入',
     extracted: 'SAM3D 服务',
     local: '视频预览',
@@ -759,7 +758,7 @@
     s?.owned?.forEach(u => URL.revokeObjectURL(u));
     s = null;
     ready = false;
-
+    KpopExtract.clear();
     for (const v of videos) {
       v.removeAttribute('src');
       v.load();
@@ -843,11 +842,6 @@
     }
   });
   window.addEventListener('hashchange', route);
-  for (const [id, label] of [['ref-file', 'ref-name'], ['user-file', 'user-name']]) $(id).onchange = () => {
-    const file = $(id).files[0];
-    $(label).textContent = file?.name || '选择文件';
-    $(id).closest('label').classList.toggle('chosen', !!file);
-  };
   function stepFrame(offset) {
     if (!s?.single || !s.tracked || !ready) return;
     pause();
@@ -869,38 +863,7 @@
     if (s?.single && ready && !playing) renderTime(user.currentTime * 1000);
   });
   const dialog = $('upload-dialog');
-  const tabs = [...document.querySelectorAll('[data-input]')];
-  for (const id of ['track-clip', 'track-data', 'standard-clip', 'standard-data']) {
-    $(id).onchange = () => {
-      const file = $(id).files[0];
-      $(id + '-name').textContent = file?.name || '选择文件';
-      $(id).closest('label').classList.toggle('chosen', !!file);
-    };
-  }
-  $('use-reference').onchange = () => {
-    $('add-reference').hidden = !$('use-reference').checked;
-    $('submit-task').textContent=$('use-reference').checked?'打开对照':'打开动作';
-  };
-  function mode(value) {
-    inputMode = value;
-    for (const tab of tabs) {
-      $(tab.dataset.input + '-input').hidden = tab.dataset.input !== value;
-      tab.setAttribute('aria-pressed', String(tab.dataset.input === value));
-    }
-    $('preview').hidden = value !== 'pair';
-    $('submit-task').hidden=value==='pair';
-    $('submit-task').textContent=$('use-reference').checked?'打开对照':'打开动作';
-    $('cancel-task').textContent='停止导入';
-    taskDisplay(value==='pair'?'只播放视频，不生成动作或评分。':'文件只在本机读取。每组需使用同一次任务的配套文件。',null);
-  }
-  function openFiles(pair){
-    pause();
-    $('use-reference').checked=pair;
-    $('use-reference').onchange();
-    mode('files');
-    showDialog(dialog);
-  }
-  for (const tab of tabs) tab.onclick = () => mode(tab.dataset.input);
+  const picker = KpopUpload(input => ({source: input === 'files' ? 'files' : 'browser'}), taskDisplay);
   function showDialog(target) {
     if (typeof target.showModal === 'function') target.showModal();else {
       target.setAttribute('open', '');
@@ -931,10 +894,17 @@
     task = null;
     taskLock(false);
   }
-  $('open-upload').onclick=()=>openFiles(true);
-  $('review-upload').onclick=()=>openFiles(!!s&&!s.single);
-  $('open-solo').onclick=()=>openFiles(false);
-  $('open-import').onclick=()=>{pause();mode('pair');showDialog(dialog);};
+  function openPicker(input) {
+    if (task) return;
+    pause();
+    if (input === 'extract' && location.protocol === 'file:') input = 'files';
+    picker.select(input);
+    showDialog(dialog);
+  }
+  $('open-solo').onclick = () => openPicker('extract');
+  $('open-upload').onclick = () => openPicker('pair');
+  $('open-import').onclick = () => openPicker('files');
+  $('review-upload').onclick = () => openPicker(s?.single ? 'extract' : 'pair');
   $('help').onclick = () => {
     pause();
     showDialog($('help-dialog'));
@@ -954,14 +924,14 @@
   dialog.addEventListener('close', () => {
     if (task) {
       stopTask();
-      taskState = '已停止等待';
+      taskState = picker.source === 'browser' ? '已停止分析' : '已停止等待';
       board();
     }
   });
   $('cancel-task').onclick = () => {
     stopTask();
-    taskState = '已停止等待';
-    taskDisplay('已停止导入。',null);
+    taskState = picker.source === 'browser' ? '已停止分析' : '已停止等待';
+    taskDisplay(picker.source === 'browser' ? '已停止本机分析，可重新选择视频。' : '已停止导入。', null);
     board();
   };
   function chosenFiles() {
@@ -990,7 +960,9 @@
   $('upload-form').onsubmit = async e => {
     e.preventDefault();
     if (task) return;
-    if(inputMode==='pair'){ $('preview').click(); return; }
+    const {input, source} = picker;
+    const files = input === 'pair' ? chosenFiles() : input === 'extract' ? [$('solo-file').files[0]] : null;
+    if (source === 'browser' && !files) return;
     const controller = new AbortController();
     task = controller;
     taskState = '进行中';
@@ -1003,7 +975,9 @@
     }, 900000);
     try {
       let result;
-      {
+      if (source === 'browser') {
+        result = await KpopExtract.run(files, controller.signal, taskDisplay);
+      } else {
         taskDisplay('正在验证动作和时间戳…');
         const pairs = await Promise.all(($('use-reference').checked ? ['track', 'standard'] : ['track']).map(key => M.localPair($(key + '-clip').files[0], $(key + '-data').files[0])));
         if (task !== controller) return;
@@ -1016,7 +990,7 @@
       }
       task = null;
       taskLock(false);
-      taskState = '已读取动作';
+      taskState = source === 'browser' ? '已生成动作' : '已读取动作';
       closeDialog();
       location.hash = 'review';
       if (!(await loadSession(result))) taskState = '媒体与动作未就绪';
@@ -1024,7 +998,7 @@
       if (task !== controller) return;
       controller.abort();
       taskState = timedOut ? '等待超时' : '导入失败';
-      taskDisplay(timedOut ? '读取超时，请重试。' : e.message,null);
+      taskDisplay(timedOut ? '处理超时，请裁剪片段后重试。' : e.message, null);
     } finally {
       clearTimeout(timeout);
       if (task === controller) {

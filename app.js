@@ -59,7 +59,6 @@
     stage = deck.mount($('stage'));
   }
   const M = KpopMotion;
-  let inputMode = 'pair';
   const localHost = ['localhost', '127.0.0.1'].includes(location.hostname);
   let s,
     ready = false,
@@ -80,14 +79,14 @@
     lastProbe = '尚未连接',
     stageFault = '',
     taskState = '尚未提交',
-    engine = 'sam3d',
+    engine = 'browser',
     samBase = '',
-    samStatus = '未连接，可导入结果';
+    samStatus = '未连接，使用本机识别';
   const defaultBase = localHost ? location.origin : '';
   apiBase = defaultBase;
   $('api-base').value = apiBase;
   const sources = {
-    browser: '双视频 · MediaPipe',
+    browser: '本机估算 · MediaPipe',
     import: 'Stage4 导入',
     extracted: 'SAM3D 服务',
     local: '视频预览',
@@ -104,12 +103,12 @@
     $('remote-options').hidden = value === 'browser';
     $('api-base').required = value !== 'browser';
     $('api-base').disabled = value === 'browser';
-    $('save-mode').textContent = value === 'browser' ? '仅双视频使用本机分析' : '检测并启用';
+    $('save-mode').textContent = value === 'browser' ? '双视频使用本机分析' : '检测并启用';
     $('api-base').value = value === 'sam3d' ? samBase || defaultBase : engine === 'team' ? apiBase : '';
     $('engine-info').textContent = {
-      browser: '仅双视频使用本机估算，结果可能受遮挡影响。单视频仍使用 SAM3D 或导入文件。',
+      browser: '此设置用于双视频。单人练习默认在本机识别，连接 SAM3D 后将使用组员服务。',
       sam3d: '请填提取服务的根地址。单视频直接用返回的标准化视频和 Stage4 动作。双视频将分别提取后在本机比对。',
-      team: '双视频发送至已部署的团队服务，使用其评分和报告。单视频仍使用 SAM3D 或导入文件。'
+      team: '双视频发送至已部署的团队服务，使用其评分和报告。单人练习的处理方式保持不变。'
     }[value];
   }
   $('engine').onchange = engineInfo;
@@ -148,7 +147,7 @@
     const dest = emptyReview ? 'home' : ['review', 'home', 'integration'].includes(hash) ? hash : 'home';
     if (emptyReview) {
       history.replaceState(null, '', '#home');
-      if (!dialog.open) $('open-upload').click();
+      if (!dialog.open) $('open-solo').click();
     }
     for (const id of ['review', 'home', 'integration']) $(id).hidden = id !== dest;
     document.querySelectorAll('nav a').forEach(a => {
@@ -830,7 +829,7 @@
       probeSeq++;
       engine = selection;
       $('api-status').textContent = '已启用双视频本机分析。单视频设置保持不变。';
-      $('privacy').textContent = '单视频 · SAM3D 或导入结果　双视频 · 本机分析';
+      $('privacy').textContent = '单人练习按当前设置处理 · 双视频在本机识别';
       board();
       return;
     }
@@ -937,11 +936,6 @@
     }
   });
   window.addEventListener('hashchange', route);
-  for (const [id, label] of [['ref-file', 'ref-name'], ['user-file', 'user-name']]) $(id).onchange = () => {
-    const file = $(id).files[0];
-    $(label).textContent = file?.name || '选择文件';
-    $(id).closest('label').classList.toggle('chosen', !!file);
-  };
   function stepFrame(offset) {
     if (!s?.single || !s.tracked || !ready) return;
     pause();
@@ -963,44 +957,11 @@
     if (s?.single && ready && !playing) renderTime(user.currentTime * 1000);
   });
   const dialog = $('upload-dialog');
-  const tabs = [...document.querySelectorAll('[data-input]')];
-  for (const id of ['track-clip', 'track-data', 'standard-clip', 'standard-data', 'solo-file']) {
-    $(id).onchange = () => {
-      const file = $(id).files[0];
-      $(id + '-name').textContent = file?.name || '选择文件';
-      $(id).closest('label').classList.toggle('chosen', !!file);
-    };
-  }
-  $('use-reference').onchange = () => $('add-reference').hidden = !$('use-reference').checked;
-  function mode(value) {
-    inputMode = value;
-    for (const tab of tabs) {
-      $(tab.dataset.input + '-input').hidden = tab.dataset.input !== value;
-      tab.setAttribute('aria-pressed', String(tab.dataset.input === value));
-    }
-    $('preview').hidden = value !== 'pair';
-    $('goal').hidden = $('goal-label').hidden = engine !== 'team';
-    const source = KpopAPI.routeInput(value, engine, samBase);
-    const missing = source === 'configure';
-    $('solo-picker').hidden = missing;
-    $('solo-info').textContent = missing ? '尚未连接 SAM3D。上传新视频需要组员提供提取服务地址。' : '由 SAM3D 提取动作，完成后播放标准化视频与 3D 人体。';
-    $('use-results').hidden = !missing;
-    $('submit-task').textContent = missing ? '前往分析设置' : {
-      files: '打开动作',
-      pair: '开始分析',
-      extract: '上传并提取'
-    }[value];
-    const msg = missing ? value === 'pair' ? '当前未连接分析服务。可以先预览视频，或在设置中选择双视频处理方式。' : '有标准化视频和动作 JSON 时，可以直接导入。' : source === 'files' ? '文件仅在本机读取。加入参考组后将自动对齐评分。' : source === 'browser' ? '双视频使用本机 MediaPipe · 每段最长 2 分钟。' : '提交后将发送视频至 ' + (source === 'sam3d' ? samBase : apiBase) + '。' + (value === 'pair' ? '本地预览无需上传。' : '');
-    $('cancel-task').textContent = ['files', 'browser'].includes(source) ? '停止分析' : '停止等待';
-    taskDisplay(msg, null);
-  }
-  function soloImport() {
-    $('use-reference').checked = false;
-    $('use-reference').onchange();
-    mode('files');
-  }
-  $('use-results').onclick = soloImport;
-  for (const tab of tabs) tab.onclick = () => mode(tab.dataset.input);
+  const picker = KpopUpload(input => {
+    const source = KpopAPI.routeInput(input, engine, samBase);
+    $('goal').hidden = $('goal-label').hidden = source !== 'team';
+    return {source, base: source === 'sam3d' ? samBase : apiBase};
+  }, taskDisplay);
   function showDialog(target) {
     if (typeof target.showModal === 'function') target.showModal();else {
       target.setAttribute('open', '');
@@ -1031,20 +992,17 @@
     task = null;
     taskLock(false);
   }
-  $('open-upload').onclick = () => {
+  function openPicker(input) {
+    if (task) return;
     pause();
-    if (!task) mode('pair');
+    if (input === 'extract' && location.protocol === 'file:') input = 'files';
+    picker.select(input);
     showDialog(dialog);
-  };
-  $('review-upload').onclick = $('open-upload').onclick;
-  $('open-solo').onclick = () => {
-    if (samBase) mode('extract');else soloImport();
-    showDialog(dialog);
-  };
-  $('open-import').onclick = () => {
-    mode('files');
-    showDialog(dialog);
-  };
+  }
+  $('open-solo').onclick = () => openPicker('extract');
+  $('open-upload').onclick = () => openPicker('pair');
+  $('open-import').onclick = () => openPicker('files');
+  $('review-upload').onclick = () => openPicker(s?.single ? 'extract' : 'pair');
   $('help').onclick = () => {
     pause();
     showDialog($('help-dialog'));
@@ -1064,14 +1022,14 @@
   dialog.addEventListener('close', () => {
     if (task) {
       stopTask();
-      taskState = '已停止等待';
+      taskState = picker.source === 'browser' ? '已停止分析' : '已停止等待';
       board();
     }
   });
   $('cancel-task').onclick = () => {
     stopTask();
-    taskState = '已停止等待';
-    taskDisplay($('cancel-task').textContent === '停止分析' ? '已停止本机分析。' : '已停止等待。服务端任务可能仍在运行。', null);
+    taskState = picker.source === 'browser' ? '已停止分析' : '已停止等待';
+    taskDisplay(picker.source === 'browser' ? '已停止本机分析，可重新选择视频。' : picker.source === 'files' ? '已停止导入。' : '已停止等待。服务端任务可能仍在运行。', null);
     board();
   };
   function chosenFiles() {
@@ -1100,7 +1058,7 @@
   $('upload-form').onsubmit = async e => {
     e.preventDefault();
     if (task) return;
-    const source = KpopAPI.routeInput(inputMode, engine, samBase);
+    const {input: inputMode, source, base} = picker;
     if (source === 'configure') {
       closeDialog();
       $('engine').value = 'sam3d';
@@ -1135,10 +1093,10 @@
         if (controller.signal.aborted) throw Error('读取文件超时。');
         result = M.localSession(pairs);
       } else if (source === 'browser') {
-        result = await KpopExtract.run(f, controller.signal, taskDisplay);
+        result = await KpopExtract.run(f || [$('solo-file').files[0]], controller.signal, taskDisplay);
       } else if (source === 'sam3d') {
-        if (!f) result = await KpopAPI.extract(samBase, $('solo-file').files[0], controller.signal, taskDisplay);else {
-          const [refClip, userClip] = await Promise.all(f.map((file, i) => KpopAPI.extract(samBase, file, controller.signal, msg => taskDisplay((i ? '练习' : '参考') + ' · ' + msg))));
+        if (!f) result = await KpopAPI.extract(base, $('solo-file').files[0], controller.signal, taskDisplay);else {
+          const [refClip, userClip] = await Promise.all(f.map((file, i) => KpopAPI.extract(base, file, controller.signal, msg => taskDisplay((i ? '练习' : '参考') + ' · ' + msg))));
           result = M.session({
             url: userClip.user_url,
             data: userClip.motion.user
@@ -1147,7 +1105,7 @@
             data: refClip.motion.user
           }, 'extracted');
         }
-      } else result = await KpopAPI.analyze(apiBase, f, $('goal').value, controller.signal, taskDisplay);
+      } else result = await KpopAPI.analyze(base, f, $('goal').value, controller.signal, taskDisplay);
       if (task !== controller) {
         result.owned?.forEach(u => URL.revokeObjectURL(u));
         return;
@@ -1197,7 +1155,7 @@
       samBase = defaultBase;
       samStatus = '已连接 · ' + samBase;
       $('privacy').textContent = 'SAM3D · ' + samBase;
-      if (dialog.open && !task) mode(inputMode);
+      engine = 'sam3d';
       board();
     }).catch(() => {}).finally(() => clearTimeout(timeout));
   }

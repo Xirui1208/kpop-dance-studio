@@ -2,6 +2,8 @@
 (() => {
   'use strict';
 
+  // Both the full app and the project Pages site serve the same model files.
+  const assetRoot = typeof document !== 'undefined' && document.currentScript?.dataset?.visionRoot || './vendor/vision/';
   const jointIds = {
     left_shoulder: 11,
     right_shoulder: 12,
@@ -21,7 +23,7 @@
   function readPose(result) {
     const points = result.worldLandmarks?.[0],
       screen = result.landmarks?.[0];
-    if (!points || !screen) return null;
+    if (!points || !screen || points.length < 29 || screen.length < 29) return null;
     const good = i => points[i] && [points[i].x, points[i].y, points[i].z].every(Number.isFinite) && screen[i] && (screen[i].visibility ?? 1) > .30 && screen[i].x > -.03 && screen[i].x < 1.03 && screen[i].y > -.03 && screen[i].y < 1.03;
     if (![11, 12, 23, 24].every(good) || Object.values(jointIds).filter(good).length < 10) return null;
     const point = i => [points[i].x, -points[i].y, -points[i].z];
@@ -95,11 +97,8 @@
   async function createModel() {
     if (location.protocol === 'file:') throw Error('提取动作需要通过本地服务或网站打开。请按 README 启动项目，也可以直接导入已有动作。');
     try {
-      const {
-        FilesetResolver,
-        PoseLandmarker
-      } = await import('./vendor/vision/vision_bundle.mjs');
-      const path = new URL('./vendor/vision/', document.baseURI).href;
+      const path = new URL(assetRoot, document.baseURI).href;
+      const {FilesetResolver, PoseLandmarker} = await import(path + 'vision_bundle.mjs');
       const wasm = await FilesetResolver.forVisionTasks(path + 'wasm');
       return await PoseLandmarker.createFromOptions(wasm, {
         baseOptions: {
@@ -114,7 +113,7 @@
       });
     } catch (e) {
       console.error(e);
-      throw Error('动作模型加载失败，请检查项目中的 vendor/vision 文件以及 WebAssembly、WebGL 支持。也可以改用导入动作。');
+      throw Error('动作模型加载失败。请检查网络连接并重试，或在支持 WebAssembly 和 WebGL 的新版浏览器中打开。');
     }
   }
   async function analyze(file, signal, report) {
@@ -132,7 +131,7 @@
       });
       if (!Number.isFinite(video.duration) || video.duration < .3 || !video.videoWidth) throw Error('请选择时长至少 0.3 秒的有效视频。');
       if (video.duration > 120) throw Error('本机分析一次支持 120 秒，请先裁剪到需要练习的片段。');
-      report('加载本机动作模型…', 0);
+      report('正在加载 MediaPipe，首次使用需下载约 15 MB…', null);
       model = await createModel();
       const count = Math.ceil(video.duration * 15),
         fps = count / video.duration;
@@ -143,6 +142,7 @@
       const ctx = canvas.getContext('2d', {
         alpha: false
       });
+      if (!ctx) throw Error('无法读取视频画面，请关闭其他播放页面后重试。');
       const poses = [],
         screenPoints = [];
       for (let i = 0; i < count; i++) {
@@ -151,7 +151,13 @@
           video.currentTime = i / fps;
         });
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const result = model.detectForVideo(canvas, Math.round(i * 1000 / fps));
+        let result;
+        try {
+          result = model.detectForVideo(canvas, Math.round(i * 1000 / fps));
+        } catch (error) {
+          console.error(error);
+          throw Error('本机动作识别中断。请使用较短的单人视频重试。');
+        }
         poses.push(readPose(result));
         const lm = result.landmarks?.[0];
         if (poses[i]) {
@@ -161,7 +167,9 @@
           screenPoints.push(points);
         } else screenPoints.push(null);
         result.close?.();
-        report('已处理 ' + (i + 1) + ' / ' + count + ' 帧', 100 * (i + 1) / count);
+        if (i % 3 === 0 || i + 1 === count) {
+          report('正在提取动作 · ' + (i + 1) + ' / ' + count + ' 帧', 100 * (i + 1) / count);
+        }
       }
       return makeTrack(poses, fps, screenPoints);
     } finally {
@@ -190,12 +198,18 @@
     }
     return data;
   }
-  async function run(files, signal, progress) {
-    if (files.length !== 2) throw Error('本机模式仅供双视频对照。单视频请连接 SAM3D 或导入结果。');
+  async function run(files, signal, progress = () => {}) {
+    if (![1, 2].includes(files?.length) || files.some(f => !f?.size)) {
+      throw Error('请选择一段有效的舞蹈视频，或选择两段视频进行对照。');
+    }
+    const single = files.length === 1;
+    // A cancelled load may finish later. Never update the next dialog's progress.
+    const report = (msg, pct) => { if (!signal.aborted) progress(msg, pct); };
     const items = [];
     for (const [i, file] of files.entries()) {
-      const prefix = i === 0 ? '参考视频 · ' : '练习视频 · ';
-      const data = await track(file, signal, (msg, pct) => progress(prefix + msg, (100 * i + pct) / files.length));
+      if (signal.aborted) throw Error('已停止分析');
+      const prefix = single ? '' : i === 0 ? '参考视频 · ' : '练习视频 · ';
+      const data = await track(file, signal, (msg, pct) => report(prefix + msg, pct == null ? null : (100 * i + pct) / files.length));
       if (signal.aborted) throw Error('已停止分析');
       items.unshift({
         video: file,

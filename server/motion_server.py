@@ -27,8 +27,8 @@ VIDEO = 'normalized.mp4'
 MOTION = 'stage4_motion.json'
 MAX_BODY = 64 * 1024 * 1024
 STATIC = {'index.html','app.js','api.js','motion.js','stage.js','stage-adapter.js','studio.css',
-          'extract.js','compare.js','keyframe.js','vendor/stage4.js','assets/studio.jpg'}
-STATIC.update(f.relative_to(ROOT).as_posix() for f in (ROOT/'vendor/vision').rglob('*')
+          'extract.js','upload.js','compare.js','keyframe.js','vendor/stage4.js','assets/studio.jpg'}
+STATIC.update(f.relative_to(ROOT).as_posix() for f in (ROOT/'docs/vendor/vision').rglob('*')
               if f.suffix in {'.mjs','.js','.wasm','.task'})
 
 

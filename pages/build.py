@@ -1,4 +1,4 @@
-"""Build the standalone GitHub Pages viewer from local project files. Python 3.9+."""
+"""Build the GitHub Pages viewer from local project files. Python 3.9+."""
 import argparse
 from base64 import b64encode
 from io import BytesIO
@@ -8,7 +8,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'docs' / 'index.html'
 SCRIPTS = ('vendor/stage4.js', 'motion.js', 'stage.js', 'stage-adapter.js',
-           'compare.js', 'pages/viewer.js')
+           'compare.js', 'extract.js', 'upload.js', 'pages/viewer.js')
 
 
 def read(name):
@@ -44,7 +44,11 @@ def build():
     css = read('studio.css').replace('url("assets/studio.jpg")', 'var(--studio-photo)')
     image = encode((ROOT / 'assets/studio.jpg').read_bytes())
     css += '\n:root{--studio-photo:url("data:image/jpeg;base64,' + image + '")}\n'
-    css += '#preview {background:var(--purple);color:#171320}\n'
+    for asset in ['vision_bundle.mjs', 'pose_landmarker_lite.task',
+                  'wasm/vision_wasm_internal.wasm', 'wasm/vision_wasm_internal.js',
+                  'wasm/vision_wasm_nosimd_internal.wasm', 'wasm/vision_wasm_nosimd_internal.js']:
+        if not (OUT.parent / 'vendor/vision' / asset).is_file():
+            raise FileNotFoundError(asset)
     scripts = []
     for path in SCRIPTS:
         code = read(path)

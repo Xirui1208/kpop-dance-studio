@@ -16,7 +16,7 @@ const real=()=>M.parse(JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/
 test('local player contains all runtime components',()=>{
   assert.equal(typeof KpopStageRuntime.DanceStage3D,'function');
   for(const item of ['pose_landmarker_lite.task','vision_bundle.mjs','wasm/vision_wasm_internal.wasm','wasm/vision_wasm_nosimd_internal.wasm']) {
-    assert.ok(fs.statSync(path.join(__dirname,'../vendor/vision',item)).size>10000);
+    assert.ok(fs.statSync(path.join(__dirname,'../docs/vendor/vision',item)).size>10000);
   }
 });
 test('the UI uses real input and valid element IDs',()=>{
@@ -24,7 +24,7 @@ test('the UI uses real input and valid element IDs',()=>{
   const html=read('index.html');
   const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
   assert.equal(new Set(ids).size,ids.length);
-  for(const [,id] of (read('app.js')+read('keyframe.js')).matchAll(/\$\('([^']+)'\)/g)) {
+  for(const [,id] of (read('app.js')+read('keyframe.js')+read('upload.js')).matchAll(/\$\('([^']+)'\)/g)) {
     assert.ok(ids.includes(id)||['playhead','tracking-head'].includes(id),id);
   }
   assert.doesNotMatch(html,/<video[^>]+src=|<source\b/);
@@ -95,14 +95,19 @@ run('one usable frame or broken chronology cannot produce a score',()=>{
 
 test('pair preferences cannot redirect a single video to another model', async () => {
   for (const pair of ['sam3d','team','browser']) {
-    assert.equal(KpopAPI.routeInput('extract', pair, ''), 'configure');
+    assert.equal(KpopAPI.routeInput('extract', pair, ''), 'browser');
     assert.equal(KpopAPI.routeInput('extract', pair, 'http://localhost'), 'sam3d');
     assert.equal(KpopAPI.routeInput('files', pair, ''), 'files');
     assert.equal(KpopAPI.routeInput('pair', pair, 'http://localhost'), pair);
   }
   assert.equal(KpopAPI.routeInput('pair', 'sam3d', ''), 'configure');
   require('../extract.js');
-  await assert.rejects(KpopExtract.run([new Blob()]), /仅供双视频/);
+  const signal = AbortSignal.abort();
+  await assert.rejects(KpopExtract.run([new Blob()],signal), /有效的舞蹈视频/);
+  const video = new Blob(['cancel before decode']);
+  await assert.rejects(KpopExtract.run([video],signal), /已停止分析/);
+  await assert.rejects(KpopExtract.run([video,video],signal), /已停止分析/);
+  await assert.rejects(KpopExtract.run([video,video,video],signal), /有效的舞蹈视频/);
 });
 
 run('single dancer preserves Stage4 coordinates, timing, identity and every gap', () => {
@@ -177,3 +182,63 @@ test('motion-jobs contract returns the normalized video and its original motion 
     }),{name:'AbortError'});
     assert.equal(state.length,0);
   });
+
+test('Pages and full app expose a single file input for video-only practice', () => {
+  const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
+  for (const file of ['index.html', 'pages/template.html']) {
+    const html = read(file);
+    const panel = html.split('id="extract-input"')[1].split('</div>')[0];
+    assert.equal((panel.match(/type="file"/g) || []).length, 1);
+    assert.match(panel, /id="solo-file" accept="video/);
+    assert.doesNotMatch(panel, /json|multiple/i);
+    assert.match(html, /id="open-solo" class="primary"/);
+  }
+  const page = read('docs/index.html');
+  for (const name of ['extract.js', 'upload.js', 'pages/viewer.js']) {
+    assert.ok(page.includes(read(name)), name);
+  }
+  assert.match(page, /'wasm-unsafe-eval'/);
+  assert.doesNotMatch(page, /\/api\/motion-jobs|\/api\/tasks/);
+});
+
+test('video selection starts local processing only, never auto-uploads to SAM3D', () => {
+  const vm = require('node:vm');
+  const fields = Object.create(null);
+  const byId = id => fields[id] ??= {id, files:[], closest:()=>({classList:{toggle(){}}})};
+  const solo = byId('solo-file'), submit = byId('submit-task');
+  let starts = 0;
+  submit.click = () => {starts++;};
+  const tabs = ['extract','pair','files'].map(input => ({dataset:{input}, setAttribute(){}}));
+  const document = {getElementById:byId, querySelectorAll:q=>q==='[data-input]' ? tabs : [solo]};
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../upload.js'),'utf8'), {
+    window, document, location:{protocol:'https:'}
+  });
+  let base = '';
+  const picker = window.KpopUpload(input => ({
+    source: KpopAPI.routeInput(input, 'browser', base), base
+  }), () => {});
+  byId('upload-dialog').open = true;
+  picker.select('extract');
+  assert.ok(submit.hidden);
+  assert.ok(byId('pair-input').hidden && byId('files-input').hidden);
+  assert.equal(byId('extract-input').hidden, false);
+  // A delayed health response cannot change the selected processing route.
+  base = 'https://team.example';
+  solo.files = [{name:'practice.mp4'}];
+  solo.onchange();
+  assert.equal(starts, 1);
+  assert.equal(picker.source, 'browser');
+  assert.equal(picker.base, '');
+  assert.equal(submit.hidden, false);
+  picker.select('extract');
+  solo.onchange();
+  assert.equal(picker.source, 'sam3d');
+  assert.equal(picker.base, base);
+  assert.equal(starts, 1);
+  assert.match(submit.textContent,/上传并提取/);
+  picker.select('files');
+  assert.equal(picker.source, 'files');
+  assert.ok(byId('extract-input').hidden);
+  assert.equal(byId('files-input').hidden, false);
+});
