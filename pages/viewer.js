@@ -67,7 +67,7 @@
     task,
     toastTimer,
     taskState = '尚未导入';
-  let samBase = '', samStatus = '未连接', pendingInput = '';
+  let samBase = '', samStatus = '未连接';
   const sources = {
     import: 'Stage4 导入',
     extracted: 'SAM3D 服务',
@@ -107,7 +107,7 @@
     const dest = emptyReview ? 'home' : ['review', 'home', 'integration'].includes(hash) ? hash : 'home';
     if (emptyReview) {
       try{history.replaceState(null, '', '#home')}catch{location.hash='home'}
-      if (!dialog.open) $('open-solo').click();
+      if (!dialog.open) openPicker('extract');
     }
     for (const id of ['review', 'home', 'integration']) $(id).hidden = id !== dest;
     document.querySelectorAll('nav a').forEach(a => {
@@ -830,6 +830,7 @@
       status.textContent = '请使用组员提供的有效 HTTPS 服务根地址。';
       return;
     }
+    picker.cancelCheck();
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 8000);
     field.disabled = $('save-mode').disabled = $('disconnect').disabled = true;
@@ -839,14 +840,9 @@
       samBase = base;
       samStatus = (checked ? '已连接 · ' : '待验证 · ') + base;
       status.textContent = checked ? '已连接 SAM3D。' : '服务未提供健康检查，将在提交任务时验证。';
-      $('privacy').textContent = 'SAM3D · ' + samStatus;
+      picker.showService(base);
       $('disconnect').hidden = false;
       board();
-      if (pendingInput && location.hash === '#integration' && !dialog.open) {
-        const input = pendingInput;
-        pendingInput = '';
-        openPicker(input);
-      }
     } catch (error) {
       status.textContent = error instanceof TypeError || ctrl.signal.aborted
         ? '无法连接，请检查地址和服务跨域设置。' : error.message;
@@ -856,11 +852,12 @@
     }
   };
   $('disconnect').onclick = () => {
-    samBase = pendingInput = '';
+    picker.cancelCheck();
+    samBase = '';
     samStatus = '未连接';
     $('api-base').value = '';
     $('api-status').textContent = '已断开。已导入的本机文件不受影响。';
-    $('privacy').textContent = 'SAM3D 待连接 · 已有结果可在本机打开';
+    picker.showService('', 'SAM3D 已断开 · 暂时无法提取新视频');
     $('disconnect').hidden = true;
     board();
   };
@@ -898,11 +895,15 @@
     if (task) return;
     pause();
     if (input === 'extract' && location.protocol === 'file:') input = 'files';
-    pendingInput = '';
     picker.select(input);
     showDialog(dialog);
   }
-  $('open-solo').onclick = () => openPicker('extract');
+  $('open-solo').onclick = () => {
+    if (task) return;
+    openPicker('extract');
+    // Keep the native file picker inside the user's original click (including Safari).
+    picker.quickStart();
+  };
   $('open-upload').onclick = () => openPicker('pair');
   $('open-import').onclick = () => openPicker('files');
   $('review-upload').onclick = () => openPicker(s?.single ? 'extract' : 'pair');
@@ -962,12 +963,7 @@
     e.preventDefault();
     if (task) return;
     const {input, source, base} = picker;
-    if (source === 'configure') {
-      pendingInput = input;
-      closeDialog();
-      location.hash = 'integration';
-      return;
-    }
+    if (source === 'configure') return connectDefault();
     const files = input === 'pair' ? chosenFiles() : input === 'extract' ? [$('solo-file').files[0]] : null;
     if (input === 'pair' && !files) return;
     if (input === 'extract' && !files[0]?.size) {
@@ -1037,5 +1033,16 @@
     pause();
     stopTask();
   });
+  function connectDefault() {
+    return picker.discover('sam3d.json', ({base, checked}) => {
+      samBase = base;
+      samStatus = (checked ? '已连接 · ' : '待验证 · ') + base;
+      if (!$('api-base').value) $('api-base').value = base;
+      $('api-status').textContent = checked ? '已自动连接小组服务。' : '已读取小组服务地址，提交时验证。';
+      $('disconnect').hidden = false;
+      board();
+    });
+  }
   route();
+  connectDefault();
 })();

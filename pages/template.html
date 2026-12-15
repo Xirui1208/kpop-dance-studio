@@ -33,15 +33,15 @@
           <div class="hero-copy">
             <div class="eyebrow"><i></i> KINEMATIC POSE OBSERVATION PLATFORM</div>
             <h1>舞蹈<span>复盘室</span></h1>
-            <p>用 SAM3D 动作同步回放视频与 3D 人偶。<br>放慢速度、旋转视角，看清每一步。</p>
+            <p>用 SAM3D 同步回看舞蹈视频和 3D 人偶。<br>放慢速度、旋转视角，看清每一步。</p>
             <div class="hero-actions">
-              <button id="open-solo" class="primary"><span data-icon="film"></span>单人练习</button>
+              <button id="open-solo" class="primary"><span data-icon="upload"></span><span id="solo-action">单人练习</span></button>
               <button id="open-upload" class="glass"><span data-icon="sync"></span>双视频对照</button>
             </div>
             <button id="open-import"><span data-icon="layers"></span>导入已有动作文件<span data-icon="arrow"></span></button>
           </div>
         </div>
-        <div class="wrap privacy" id="privacy">SAM3D 待连接 · 已有结果可在本机打开</div>
+        <div class="wrap privacy" id="privacy" data-online="false" role="status">正在检测 SAM3D 提取服务…</div>
       </div>
     </section>
 
@@ -155,7 +155,7 @@
           <form id="api-form">
             <label for="api-base">组员提供的服务根地址</label>
             <input id="api-base" type="url" placeholder="https://…" autocomplete="off" required>
-            <p class="sub">地址仅在本页有效。检测时不发送视频，选好文件并确认后才上传。</p>
+            <p class="sub">网站自动连接小组服务。手动设置只对本页生效，检测时不发送视频。</p>
             <button class="primary compact" type="submit" id="save-mode">检测并启用</button>
             <button class="secondary" type="button" id="disconnect" hidden>断开连接</button>
           </form>
@@ -167,7 +167,7 @@
         </article>
         <article class="panel">
           <h2>如何开始复盘</h2>
-          <p class="sub">连接 SAM3D 后，点「单人练习」选择一段视频，确认服务地址再上传。双视频对照会分别提取两段动作，按原始时间同步回放。</p>
+          <p class="sub">服务上线后，在首页点「上传舞蹈视频」，选一个文件就会开始提取。双视频对照会分别提取两段动作，按原始时间同步回放。</p>
           <p class="sub">播放器按提取结果保留时间轴。服务标为无效的帧会隐藏人偶。</p>
           <p class="sub">已用组员的 SAM3D 提取过动作？选「导入结果」，打开同一次任务的 normalized.mp4 和 stage4_motion.json。</p>
           <p class="sub">关闭页面会清空会话。保存动作请使用工作台上的「导出结果」。</p>
@@ -196,7 +196,7 @@
       </div>
       </div>
       <div id="files-input" hidden>
-        <p class="sub">已有动作文件时，请选择配套视频和 Stage4 JSON。只有一段视频时，请点「单人练习」。</p>
+        <p class="sub">已有动作文件时，请选择配套视频和 Stage4 JSON。只有原视频时，请用首页的视频上传入口。</p>
         <div class="filegrid">
           <label class="filebox"><b>练习视频</b><span id="track-clip-name">选择视频</span><input type="file" id="track-clip" accept="video/*,.mp4,.mov,.webm"></label>
           <label class="filebox"><b>Stage4 动作</b><span id="track-data-name">选择 JSON</span><input type="file" id="track-data" accept=".json,application/json"></label>
@@ -214,7 +214,7 @@
           <span id="solo-file-name">MP4、MOV 或 WebM</span>
           <input type="file" id="solo-file" accept="video/*,.mp4,.mov,.m4v,.webm" aria-label="选择一段舞蹈视频">
         </label>
-        <p class="sub" id="solo-info">连接 SAM3D 提取服务后，选择一段舞蹈视频。</p>
+        <p class="sub" id="solo-info">选择一个视频，自动提取并回放。</p>
       </div>
       <div id="task-box" role="status" aria-live="polite">
         <span id="task-note"></span>
@@ -234,7 +234,7 @@
       <button id="close-help" class="icon" aria-label="关闭指南"><span data-icon="close"></span></button>
     </div>
     <h3>选择视频</h3><p>双视频对照适合同一段编舞的参考和练习。尽量从同一拍开始，保持机位稳定、全身入镜。建议使用 H.264 MP4。</p>
-    <h3>只练一段</h3><p>在「分析设置」连接组员的 SAM3D 服务，再点「单人练习」选择视频。确认发送地址后点「上传并提取」。左右方向键可逐帧回看。</p>
+    <h3>只练一段</h3><p>服务上线后，在首页点「上传舞蹈视频」，选好文件会自动上传、提取并打开回放。左右方向键可逐帧回看。</p>
     <h3>使用组员的提取结果</h3><p>点「导入结果」，选择同一次 SAM3D 任务的标准化视频和 Stage4 动作文件。</p>
     <h3>双视频对照</h3><p>两段 SAM3D 动作按各自原始时间同步播放。可用半速或循环观察同一段动作。时间轴标出练习侧的有效帧和缺失帧。</p>
     <h3>换个角度看</h3><p>青色表示参考，白色表示练习。选「自由」可拖动旋转，「叠加」可对照关节。灰色时间段没有可靠动作。镜面观看只改变画面方向。</p>

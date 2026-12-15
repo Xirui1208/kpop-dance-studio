@@ -335,6 +335,10 @@ dialog::backdrop { background:#05040bbd;backdrop-filter:blur(6px);-webkit-backdr
 .eyebrow i { width:32px;height:2px;background:var(--purple) }
 .privacy { color:#b8b5c8; padding-bottom:30px;font-size:13px;letter-spacing:.02em }
 .privacy:before { content:"";width:7px;height:7px;border-radius:50%;background:#a8e6cc;box-shadow:0 0 12px #72d8a98c }
+.privacy[data-online="false"]:before { background:#deb784;box-shadow:none }
+.privacy:before { flex:none }
+#solo-info { overflow-wrap:anywhere }
+#submit-task:disabled { display:none }
 .hero-copy { padding-top:24px }
 #open-import { color:#d9d3e5;font-size:14px;margin-top:23px;font-weight:500;padding:5px 0;gap:9px }
 #open-import:hover { color:var(--purple) }
@@ -410,15 +414,15 @@ dialog::backdrop { background:#05040bbd;backdrop-filter:blur(6px);-webkit-backdr
           <div class="hero-copy">
             <div class="eyebrow"><i></i> KINEMATIC POSE OBSERVATION PLATFORM</div>
             <h1>舞蹈<span>复盘室</span></h1>
-            <p>用 SAM3D 动作同步回放视频与 3D 人偶。<br>放慢速度、旋转视角，看清每一步。</p>
+            <p>用 SAM3D 同步回看舞蹈视频和 3D 人偶。<br>放慢速度、旋转视角，看清每一步。</p>
             <div class="hero-actions">
-              <button id="open-solo" class="primary"><span data-icon="film"></span>单人练习</button>
+              <button id="open-solo" class="primary"><span data-icon="upload"></span><span id="solo-action">单人练习</span></button>
               <button id="open-upload" class="glass"><span data-icon="sync"></span>双视频对照</button>
             </div>
             <button id="open-import"><span data-icon="layers"></span>导入已有动作文件<span data-icon="arrow"></span></button>
           </div>
         </div>
-        <div class="wrap privacy" id="privacy">SAM3D 待连接 · 已有结果可在本机打开</div>
+        <div class="wrap privacy" id="privacy" data-online="false" role="status">正在检测 SAM3D 提取服务…</div>
       </div>
     </section>
 
@@ -532,7 +536,7 @@ dialog::backdrop { background:#05040bbd;backdrop-filter:blur(6px);-webkit-backdr
           <form id="api-form">
             <label for="api-base">组员提供的服务根地址</label>
             <input id="api-base" type="url" placeholder="https://…" autocomplete="off" required>
-            <p class="sub">地址仅在本页有效。检测时不发送视频，选好文件并确认后才上传。</p>
+            <p class="sub">网站自动连接小组服务。手动设置只对本页生效，检测时不发送视频。</p>
             <button class="primary compact" type="submit" id="save-mode">检测并启用</button>
             <button class="secondary" type="button" id="disconnect" hidden>断开连接</button>
           </form>
@@ -544,7 +548,7 @@ dialog::backdrop { background:#05040bbd;backdrop-filter:blur(6px);-webkit-backdr
         </article>
         <article class="panel">
           <h2>如何开始复盘</h2>
-          <p class="sub">连接 SAM3D 后，点「单人练习」选择一段视频，确认服务地址再上传。双视频对照会分别提取两段动作，按原始时间同步回放。</p>
+          <p class="sub">服务上线后，在首页点「上传舞蹈视频」，选一个文件就会开始提取。双视频对照会分别提取两段动作，按原始时间同步回放。</p>
           <p class="sub">播放器按提取结果保留时间轴。服务标为无效的帧会隐藏人偶。</p>
           <p class="sub">已用组员的 SAM3D 提取过动作？选「导入结果」，打开同一次任务的 normalized.mp4 和 stage4_motion.json。</p>
           <p class="sub">关闭页面会清空会话。保存动作请使用工作台上的「导出结果」。</p>
@@ -573,7 +577,7 @@ dialog::backdrop { background:#05040bbd;backdrop-filter:blur(6px);-webkit-backdr
       </div>
       </div>
       <div id="files-input" hidden>
-        <p class="sub">已有动作文件时，请选择配套视频和 Stage4 JSON。只有一段视频时，请点「单人练习」。</p>
+        <p class="sub">已有动作文件时，请选择配套视频和 Stage4 JSON。只有原视频时，请用首页的视频上传入口。</p>
         <div class="filegrid">
           <label class="filebox"><b>练习视频</b><span id="track-clip-name">选择视频</span><input type="file" id="track-clip" accept="video/*,.mp4,.mov,.webm"></label>
           <label class="filebox"><b>Stage4 动作</b><span id="track-data-name">选择 JSON</span><input type="file" id="track-data" accept=".json,application/json"></label>
@@ -591,7 +595,7 @@ dialog::backdrop { background:#05040bbd;backdrop-filter:blur(6px);-webkit-backdr
           <span id="solo-file-name">MP4、MOV 或 WebM</span>
           <input type="file" id="solo-file" accept="video/*,.mp4,.mov,.m4v,.webm" aria-label="选择一段舞蹈视频">
         </label>
-        <p class="sub" id="solo-info">连接 SAM3D 提取服务后，选择一段舞蹈视频。</p>
+        <p class="sub" id="solo-info">选择一个视频，自动提取并回放。</p>
       </div>
       <div id="task-box" role="status" aria-live="polite">
         <span id="task-note"></span>
@@ -611,7 +615,7 @@ dialog::backdrop { background:#05040bbd;backdrop-filter:blur(6px);-webkit-backdr
       <button id="close-help" class="icon" aria-label="关闭指南"><span data-icon="close"></span></button>
     </div>
     <h3>选择视频</h3><p>双视频对照适合同一段编舞的参考和练习。尽量从同一拍开始，保持机位稳定、全身入镜。建议使用 H.264 MP4。</p>
-    <h3>只练一段</h3><p>在「分析设置」连接组员的 SAM3D 服务，再点「单人练习」选择视频。确认发送地址后点「上传并提取」。左右方向键可逐帧回看。</p>
+    <h3>只练一段</h3><p>服务上线后，在首页点「上传舞蹈视频」，选好文件会自动上传、提取并打开回放。左右方向键可逐帧回看。</p>
     <h3>使用组员的提取结果</h3><p>点「导入结果」，选择同一次 SAM3D 任务的标准化视频和 Stage4 动作文件。</p>
     <h3>双视频对照</h3><p>两段 SAM3D 动作按各自原始时间同步播放。可用半速或循环观察同一段动作。时间轴标出练习侧的有效帧和缺失帧。</p>
     <h3>换个角度看</h3><p>青色表示参考，白色表示练习。选「自由」可拖动旋转，「叠加」可对照关节。灰色时间段没有可靠动作。镜面观看只改变画面方向。</p>
@@ -5105,6 +5109,7 @@ void main() {
     const created = await json(path, {
       method: 'POST',
       body: form,
+      redirect: 'error',
       signal
     });
     if (typeof created.job_id !== 'string' || !created.job_id) throw Error('提取服务没有返回任务编号。');
@@ -5173,6 +5178,29 @@ void main() {
     }
     return true;
   }
+  // Only a repository-controlled file or our own local wrapper can set the default.
+  // Never derive an upload destination from query parameters, fragments or local storage.
+  async function defaultSAM3D(config, signal) {
+    if (!['https:', 'http:'].includes(location.protocol)) return null;
+    const opts = {signal, cache:'no-store', redirect:'error', mode:'same-origin'};
+    if (config === 'docs/sam3d.json') {
+      try {
+        const h = await json('/api/health', opts);
+        if (h.service === 'kpop' && h.status === 'ok' && h.mode === 'sam3d' && h.motion_jobs === true) {
+          return {base: location.origin, checked:true};
+        }
+      } catch (err) {
+        if (signal.aborted) throw err;
+      }
+    }
+    const data = await json(config, opts);
+    if (!data?.service) return null;
+    if (typeof data.service !== 'string') throw Error('提取地址格式错误。');
+    const base = baseURL(data.service);
+    const local = ['127.0.0.1','localhost'].includes(location.hostname) && base === location.origin;
+    if (!base.startsWith('https://') && !local) throw Error('提取服务需要 HTTPS 地址。');
+    return {base, checked:await sam3dHealth(base, signal)};
+  }
   async function extractClips(base, files, signal, report) {
     if (!base || ![1, 2].includes(files?.length) || files.some(f => !f?.size)) {
       throw Error('请连接 SAM3D 服务并选择视频。');
@@ -5196,6 +5224,7 @@ void main() {
     checkEngine,
     extractClips,
     sam3dHealth,
+    defaultSAM3D,
     baseURL,
     extract,
     validate,
@@ -5208,24 +5237,23 @@ void main() {
 
 </script>
 <script>
-// Shared picker for Pages and the full app. Uploads always require explicit confirmation.
+// Shared picker for the Pages and local players. The destination is fixed before selection.
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
   window.KpopUpload = function bindPicker(resolve, report) {
     const tabs = [...document.querySelectorAll('[data-input]')];
-    const submit = $('submit-task');
+    const submit = $('submit-task'), solo = $('solo-file'), dialog = $('upload-dialog');
     let input, source, base;
     function updateSubmit() {
-      submit.hidden = input === 'pair' && location.protocol === 'file:';
-      if (source === 'configure') submit.textContent = '连接 SAM3D';
+      submit.hidden = (input === 'pair' && location.protocol === 'file:') ||
+        (source === 'sam3d' && input === 'extract' && !solo.files.length);
+      if (source === 'configure') submit.textContent = '重新检测';
       else if (input === 'files') submit.textContent = $('use-reference').checked ? '打开对照' : '打开动作';
       else if (input === 'pair') submit.textContent = source === 'team' ? '上传并分析' : '上传并提取';
-      else submit.textContent = '上传并提取';
+      else submit.textContent = '重新上传';
     }
     function select(value) {
-      // Freeze the displayed destination. A late health check must not turn a
-      // local selection into a remote upload while the dialog is already open.
       input = value;
       ({source, base} = resolve(input));
       for (const tab of tabs) {
@@ -5234,28 +5262,83 @@ void main() {
         tab.setAttribute('aria-pressed', String(active));
       }
       const single = input === 'extract';
+      // A previous selection must never be sent to a newly connected service.
+      if (single) {
+        solo.value = '';
+        solo.onchange();
+      }
       $('preview').hidden = input !== 'pair';
       $('solo-picker').hidden = source === 'configure';
       $('open-results').hidden = !single || source !== 'configure';
       $('upload-title').textContent = {extract:'单人练习', pair:'双视频对照', files:'导入已有动作'}[input];
-      $('solo-info').textContent = source === 'configure' ? '还未连接 SAM3D。已有组员提取的动作时，可以直接导入，文件只在本机读取。'
-        : '只需选择一段视频。SAM3D 提取完成后会自动打开标准化视频和 3D 人偶。';
+      $('solo-info').textContent = source === 'configure'
+        ? 'SAM3D 服务暂未连接，当前无法提取新视频。服务上线后，选一个视频就能开始。'
+        : '选定后自动上传到 ' + base + '，提取完成后直接打开 3D 回放。';
       $('cancel-task').textContent = source === 'files' ? '停止导入' : '停止等待';
       let note;
       if (source === 'files') note = '文件仅在本机读取。双人对照需要两组配套文件。';
-      else if (source === 'configure') note = single ? '提取新视频需要组员提供的 SAM3D 服务地址。' : '请连接 SAM3D 服务，或仅在本机预览两段视频。';
-      else note = '确认后将视频发送到 ' + base + '。';
+      else if (source === 'configure') note = single ? '已有提取结果可以直接打开。' : '提取服务暂未连接，仍可在本机预览两段视频。';
+      else note = single ? '' : '确认后将视频发送到 ' + base + '。';
       report(note, null);
       updateSubmit();
     }
     for (const field of document.querySelectorAll('#upload-dialog input[type=file]')) {
       const label = $(({ 'ref-file': 'ref-name', 'user-file': 'user-name' })[field.id] || field.id + '-name');
       const empty = label.textContent;
-      field.onchange = () => {
+      field.onchange = event => {
         const file = field.files[0];
         label.textContent = file?.name || empty;
         field.closest('label').classList.toggle('chosen', !!file);
+        if (field !== solo || input !== 'extract') return;
+        updateSubmit();
+        // Only a fresh native choice from the single-video picker starts an upload.
+        if (!event?.isTrusted || !file || !dialog.open || submit.disabled || source !== 'sam3d' || !base) return;
+        const dest = resolve('extract');
+        if (dest.source !== 'sam3d' || dest.base !== base) {
+          select('extract');
+          report('服务地址已变化，请重新选择视频。', null);
+          return;
+        }
+        submit.click();
       };
+    }
+    function quickStart() {
+      if (dialog.open && input === 'extract' && source === 'sam3d' && base && !solo.disabled) solo.click();
+    }
+    function showService(url, detail) {
+      const status = $('privacy');
+      status.dataset.online = String(!!url);
+      status.textContent = url ? '选定后自动上传至 ' + url + ' · SAM3D' : detail;
+      $('solo-action').textContent = url ? '上传舞蹈视频' : '单人练习';
+      // A pending service check can open an empty picker, never upload a file.
+      if (dialog.open && source === 'configure' && url) select(input);
+    }
+    let pending;
+    function cancelCheck() {
+      pending?.abort();
+      pending = null;
+    }
+    async function discover(config, apply) {
+      cancelCheck();
+      const ctrl = pending = new AbortController();
+      const timeout = setTimeout(() => ctrl.abort(), 8000);
+      const update = message => {
+        showService('', message);
+        if (dialog.open && source === 'configure') report(message, null);
+      };
+      update('正在检测 SAM3D 提取服务…');
+      try {
+        const service = await KpopAPI.defaultSAM3D(config, ctrl.signal);
+        if (pending !== ctrl) return;
+        if (!service) return update('SAM3D 尚未上线 · 暂时无法提取新视频');
+        apply(service);
+        showService(service.base);
+      } catch {
+        if (pending === ctrl) update('暂时无法连接 SAM3D · 请稍后重试');
+      } finally {
+        clearTimeout(timeout);
+        if (pending === ctrl) pending = null;
+      }
     }
     $('open-results').onclick = () => select('files');
     $('use-reference').onchange = () => {
@@ -5263,7 +5346,7 @@ void main() {
       updateSubmit();
     };
     for (const tab of tabs) tab.onclick = () => select(tab.dataset.input);
-    return {select, get input() {return input;}, get source() {return source;}, get base() {return base;}};
+    return {select, quickStart, showService, discover, cancelCheck, get input() {return input;}, get source() {return source;}, get base() {return base;}};
   };
 })();
 
@@ -5338,7 +5421,7 @@ void main() {
     task,
     toastTimer,
     taskState = '尚未导入';
-  let samBase = '', samStatus = '未连接', pendingInput = '';
+  let samBase = '', samStatus = '未连接';
   const sources = {
     import: 'Stage4 导入',
     extracted: 'SAM3D 服务',
@@ -5378,7 +5461,7 @@ void main() {
     const dest = emptyReview ? 'home' : ['review', 'home', 'integration'].includes(hash) ? hash : 'home';
     if (emptyReview) {
       try{history.replaceState(null, '', '#home')}catch{location.hash='home'}
-      if (!dialog.open) $('open-solo').click();
+      if (!dialog.open) openPicker('extract');
     }
     for (const id of ['review', 'home', 'integration']) $(id).hidden = id !== dest;
     document.querySelectorAll('nav a').forEach(a => {
@@ -6101,6 +6184,7 @@ void main() {
       status.textContent = '请使用组员提供的有效 HTTPS 服务根地址。';
       return;
     }
+    picker.cancelCheck();
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 8000);
     field.disabled = $('save-mode').disabled = $('disconnect').disabled = true;
@@ -6110,14 +6194,9 @@ void main() {
       samBase = base;
       samStatus = (checked ? '已连接 · ' : '待验证 · ') + base;
       status.textContent = checked ? '已连接 SAM3D。' : '服务未提供健康检查，将在提交任务时验证。';
-      $('privacy').textContent = 'SAM3D · ' + samStatus;
+      picker.showService(base);
       $('disconnect').hidden = false;
       board();
-      if (pendingInput && location.hash === '#integration' && !dialog.open) {
-        const input = pendingInput;
-        pendingInput = '';
-        openPicker(input);
-      }
     } catch (error) {
       status.textContent = error instanceof TypeError || ctrl.signal.aborted
         ? '无法连接，请检查地址和服务跨域设置。' : error.message;
@@ -6127,11 +6206,12 @@ void main() {
     }
   };
   $('disconnect').onclick = () => {
-    samBase = pendingInput = '';
+    picker.cancelCheck();
+    samBase = '';
     samStatus = '未连接';
     $('api-base').value = '';
     $('api-status').textContent = '已断开。已导入的本机文件不受影响。';
-    $('privacy').textContent = 'SAM3D 待连接 · 已有结果可在本机打开';
+    picker.showService('', 'SAM3D 已断开 · 暂时无法提取新视频');
     $('disconnect').hidden = true;
     board();
   };
@@ -6169,11 +6249,15 @@ void main() {
     if (task) return;
     pause();
     if (input === 'extract' && location.protocol === 'file:') input = 'files';
-    pendingInput = '';
     picker.select(input);
     showDialog(dialog);
   }
-  $('open-solo').onclick = () => openPicker('extract');
+  $('open-solo').onclick = () => {
+    if (task) return;
+    openPicker('extract');
+    // Keep the native file picker inside the user's original click (including Safari).
+    picker.quickStart();
+  };
   $('open-upload').onclick = () => openPicker('pair');
   $('open-import').onclick = () => openPicker('files');
   $('review-upload').onclick = () => openPicker(s?.single ? 'extract' : 'pair');
@@ -6233,12 +6317,7 @@ void main() {
     e.preventDefault();
     if (task) return;
     const {input, source, base} = picker;
-    if (source === 'configure') {
-      pendingInput = input;
-      closeDialog();
-      location.hash = 'integration';
-      return;
-    }
+    if (source === 'configure') return connectDefault();
     const files = input === 'pair' ? chosenFiles() : input === 'extract' ? [$('solo-file').files[0]] : null;
     if (input === 'pair' && !files) return;
     if (input === 'extract' && !files[0]?.size) {
@@ -6308,7 +6387,18 @@ void main() {
     pause();
     stopTask();
   });
+  function connectDefault() {
+    return picker.discover('sam3d.json', ({base, checked}) => {
+      samBase = base;
+      samStatus = (checked ? '已连接 · ' : '待验证 · ') + base;
+      if (!$('api-base').value) $('api-base').value = base;
+      $('api-status').textContent = checked ? '已自动连接小组服务。' : '已读取小组服务地址，提交时验证。';
+      $('disconnect').hidden = false;
+      board();
+    });
+  }
   route();
+  connectDefault();
 })();
 
 </script>

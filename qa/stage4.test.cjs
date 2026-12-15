@@ -238,7 +238,7 @@ test('without SAM3D offer import, never auto-upload video or switch to local est
   byId('upload-dialog').open = true;
   picker.select('extract');
   assert.equal(submit.hidden, false);
-  assert.equal(submit.textContent, '连接 SAM3D');
+  assert.equal(submit.textContent, '重新检测');
   assert.equal(byId('solo-picker').hidden, true);
   assert.equal(byId('open-results').hidden, false);
   byId('open-results').onclick();
@@ -261,8 +261,25 @@ test('without SAM3D offer import, never auto-upload video or switch to local est
   assert.equal(byId('open-results').hidden, true);
   assert.equal(picker.base, base);
   assert.equal(starts, 0);
-  assert.match(submit.textContent,/上传并提取/);
+  assert.match(submit.textContent,/重新上传/);
+  let nativeSelections=0;
+  solo.click=()=>{nativeSelections++};
+  picker.quickStart();
+  assert.equal(nativeSelections,1);
+  solo.onchange({isTrusted:true});
+  assert.equal(starts,1);
+  submit.disabled=true;
+  solo.onchange({isTrusted:true});
+  submit.disabled=false;
+  assert.equal(starts,1);
+  base='https://changed.example';
+  solo.onchange({isTrusted:true});
+  assert.equal(starts,1);
   picker.select('files');
+  picker.quickStart();
+  solo.onchange({isTrusted:true});
+  assert.equal(nativeSelections,1);
+  assert.equal(starts,1);
   assert.equal(picker.source, 'files');
   assert.ok(byId('extract-input').hidden);
   assert.equal(byId('files-input').hidden, false);
@@ -342,4 +359,48 @@ test('an incompatible extraction service stops before any other model can run', 
   await assert.rejects(KpopAPI.extractClips('https://team.example',[new Blob(['video'])],
     new AbortController().signal,()=>{}),/没有启用 SAM3D/);
   assert.deepEqual(calls, ['https://team.example/api/motion-jobs']);
+});
+
+test('Pages uses only the published SAM3D root and never uploads during discovery', async t => {
+  const calls=[];
+  let service='',health={status:'ok', mode:'sam3d',motion_jobs:true};
+  const window={},ctx={
+    window, URL,
+    location:{protocol:'https:',hostname:'xirui1208.github.io',origin:'https://xirui1208.github.io',
+      search:'?service=https://untrusted.example',hash:'#https://untrusted.example'},
+    fetch:async (url,opts)=>{
+      assert.ok(!opts.method || opts.method==='GET');
+      assert.equal(opts.body,undefined);
+      calls.push(url);
+      if(url==='sam3d.json') {
+        assert.equal(opts.mode,'same-origin');
+        assert.equal(opts.redirect,'error');
+        return Response.json({service});
+      }
+      assert.equal(url,'https://team.example/api/health');
+      return Response.json(health);
+    }
+  };
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'../api.js'),'utf8'), ctx);
+  const check=()=>window.KpopAPI.defaultSAM3D('sam3d.json',new AbortController().signal);
+  assert.equal(await check(),null);
+  assert.deepEqual(calls,['sam3d.json']);
+  service='http://wrong.example';
+  await assert.rejects(check(),/HTTPS/);
+  service='https://team.example/';
+  assert.equal((await check()).base,'https://team.example');
+  health={status:'ok',mode:'other'};
+  await assert.rejects(check(),/未启用/);
+});
+test('the local frontend discovers the original worker without any address entry', async () => {
+  const window={},ctx={window, URL,location:{protocol:'http:',hostname:'localhost',origin:'http://localhost:8064'},
+    fetch:async url=>{
+      assert.equal(url,'/api/health');
+      return Response.json({service:'kpop',status:'ok',mode:'sam3d',motion_jobs:true});
+    }
+  };
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'../api.js'),'utf8'),ctx);
+  const result=await window.KpopAPI.defaultSAM3D('docs/sam3d.json',new AbortController().signal);
+  assert.equal(result.base,ctx.location.origin);
+  assert.equal(result.checked,true);
 });

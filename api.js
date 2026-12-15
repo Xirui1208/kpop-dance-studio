@@ -131,6 +131,7 @@
     const created = await json(path, {
       method: 'POST',
       body: form,
+      redirect: 'error',
       signal
     });
     if (typeof created.job_id !== 'string' || !created.job_id) throw Error('提取服务没有返回任务编号。');
@@ -199,6 +200,29 @@
     }
     return true;
   }
+  // Only a repository-controlled file or our own local wrapper can set the default.
+  // Never derive an upload destination from query parameters, fragments or local storage.
+  async function defaultSAM3D(config, signal) {
+    if (!['https:', 'http:'].includes(location.protocol)) return null;
+    const opts = {signal, cache:'no-store', redirect:'error', mode:'same-origin'};
+    if (config === 'docs/sam3d.json') {
+      try {
+        const h = await json('/api/health', opts);
+        if (h.service === 'kpop' && h.status === 'ok' && h.mode === 'sam3d' && h.motion_jobs === true) {
+          return {base: location.origin, checked:true};
+        }
+      } catch (err) {
+        if (signal.aborted) throw err;
+      }
+    }
+    const data = await json(config, opts);
+    if (!data?.service) return null;
+    if (typeof data.service !== 'string') throw Error('提取地址格式错误。');
+    const base = baseURL(data.service);
+    const local = ['127.0.0.1','localhost'].includes(location.hostname) && base === location.origin;
+    if (!base.startsWith('https://') && !local) throw Error('提取服务需要 HTTPS 地址。');
+    return {base, checked:await sam3dHealth(base, signal)};
+  }
   async function extractClips(base, files, signal, report) {
     if (!base || ![1, 2].includes(files?.length) || files.some(f => !f?.size)) {
       throw Error('请连接 SAM3D 服务并选择视频。');
@@ -222,6 +246,7 @@
     checkEngine,
     extractClips,
     sam3dHealth,
+    defaultSAM3D,
     baseURL,
     extract,
     validate,

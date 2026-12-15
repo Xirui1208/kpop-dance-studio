@@ -47,6 +47,33 @@ class LocalServer(unittest.TestCase):
             self.assertEqual(self.request(path,'POST')[0],503)
         self.assertFalse(self.httpd.jobs.items)
 
+    def test_pages_opt_in(self):
+        headers={'Origin':server.PAGES_ORIGIN}
+        self.assertEqual(self.request('/api/motion-jobs','OPTIONS',headers)[0],403)
+        self.assertNotIn('Access-Control-Allow-Origin',self.request('/api/health','GET',headers)[1])
+        self.assertIsInstance(json.loads(self.request('/docs/sam3d.json')[2])['service'],str)
+        original=self.httpd
+        self.httpd=server.make_server(0, mode='sam3d', allow_pages=True)
+        thread=threading.Thread(target=self.httpd.serve_forever,daemon=True)
+        thread.start()
+        try:
+            status,reply,_=self.request('/api/motion-jobs','OPTIONS',headers)
+            self.assertEqual(status,204)
+            self.assertEqual(reply['Access-Control-Allow-Origin'],server.PAGES_ORIGIN)
+            self.assertEqual(self.request('/api/motion-jobs','POST',headers)[0],413)
+            self.assertEqual(self.request('/api/motion-jobs','POST',{'Origin':'https://other.example'})[0],403)
+            for path in ('/api/health','/api/motion-jobs/unknown'):
+                self.assertEqual(self.request(path,'GET',headers)[1]['Access-Control-Allow-Origin'],server.PAGES_ORIGIN)
+            for path in ('/api/coach','/index.html'):
+                self.assertNotIn('Access-Control-Allow-Origin',self.request(path,'GET',headers)[1])
+            self.assertFalse(self.httpd.jobs.items)
+        finally:
+            self.httpd.shutdown()
+            thread.join()
+            self.httpd.server_close()
+            self.httpd.jobs.close()
+            self.httpd=original
+
     def test_modules(self):
         self.assertEqual(self.request('/')[0],200)
         for path in server.STATIC:

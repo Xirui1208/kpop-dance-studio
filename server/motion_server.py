@@ -26,7 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 VIDEO = 'normalized.mp4'
 MOTION = 'stage4_motion.json'
 MAX_BODY = 64 * 1024 * 1024
-STATIC = {'index.html','app.js','api.js','motion.js','stage.js','stage-adapter.js','studio.css',
+PAGES_ORIGIN = 'https://xirui1208.github.io'
+STATIC = {'docs/sam3d.json','index.html','app.js','api.js','motion.js','stage.js','stage-adapter.js','studio.css',
           'extract.js','upload.js','compare.js','keyframe.js','vendor/stage4.js','assets/studio.jpg'}
 STATIC.update(f.relative_to(ROOT).as_posix() for f in (ROOT/'docs/vendor/vision').rglob('*')
               if f.suffix in {'.mjs','.js','.wasm','.task'})
@@ -144,6 +145,26 @@ class Jobs:
 
 
 class Handler(BaseHTTPRequestHandler):
+    def pages_request(self):
+        path = urlsplit(self.path).path
+        return (self.server.allow_pages and self.server.jobs.mode == 'sam3d'
+                and self.headers.get('Origin') == PAGES_ORIGIN
+                and (path in {'/api/health', '/api/motion-jobs'} or path.startswith('/api/motion-jobs/')))
+
+    def end_headers(self):
+        if self.pages_request():
+            self.send_header('Access-Control-Allow-Origin', PAGES_ORIGIN)
+            self.send_header('Vary', 'Origin')
+        super().end_headers()
+
+    def do_OPTIONS(self):
+        if not self.pages_request():
+            return self.problem(403,'不支持该来源或路径。')
+        self.send_response(204)
+        self.send_header('Access-Control-Allow-Methods','GET, HEAD, POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers','Content-Type, Range')
+        self.end_headers()
+
     def reply(self,status,body):
         raw=json.dumps(body,ensure_ascii=False).encode()
         self.send_response(status)
@@ -165,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.problem(503,'未启动 SAM3D，请连接提取服务或导入同一任务的标准化视频与动作文件。')
         origin=self.headers.get('Origin')
         allowed={'http://127.0.0.1:'+str(self.server.server_port),'http://localhost:'+str(self.server.server_port)}
-        if origin and origin not in allowed:
+        if origin and origin not in allowed and not self.pages_request():
             return self.problem(403,'请从本地服务首页打开应用。')
         try:
             length=int(self.headers.get('Content-Length','0'))
@@ -267,8 +288,9 @@ class Handler(BaseHTTPRequestHandler):
     do_HEAD=do_GET
 
 
-def make_server(port=8000,mode='browser',project=None,model=None):
+def make_server(port=8000,mode='browser',project=None,model=None,allow_pages=False):
     server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
+    server.allow_pages=allow_pages
     server.jobs=Jobs(mode,project)
     server.upload=threading.Lock()
     server.coach_lock=threading.Lock()
@@ -281,6 +303,7 @@ if __name__=='__main__':
     parser.add_argument('--mode',choices=['browser','sam3d'],default='browser')
     parser.add_argument('--project',type=Path,help='Root folder containing motion_extractor/')
     parser.add_argument('--port',type=int,default=8000)
+    parser.add_argument('--allow-pages',action='store_true',help='Allow the group GitHub Pages origin for SAM3D requests')
     parser.add_argument('--coach-model',help='An installed local Ollama vision model')
     args=parser.parse_args()
     if args.coach_model:
@@ -291,7 +314,9 @@ if __name__=='__main__':
 
     if args.mode=='sam3d' and (not args.project or not (args.project/'motion_extractor').is_dir()):
         parser.error('请用 --project 指向包含 motion_extractor 的原始提取项目根目录。')
-    with make_server(args.port,args.mode,args.project,args.coach_model) as server:
+    if args.allow_pages and args.mode!='sam3d':
+        parser.error('--allow-pages 仅适用于原始 SAM3D 服务。')
+    with make_server(args.port,args.mode,args.project,args.coach_model,args.allow_pages) as server:
         print(f'KPOP · {args.mode} · http://127.0.0.1:{server.server_port}/',flush=True)
         try:
             server.serve_forever()

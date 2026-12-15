@@ -72,7 +72,6 @@
     lastProbe = '尚未连接',
     taskState = '尚未提交',
     engine = 'sam3d',
-    pendingInput = '',
     samBase = '',
     samStatus = '未连接，可导入组员结果';
   const defaultBase = localHost ? location.origin : '';
@@ -132,7 +131,7 @@
     const dest = emptyReview ? 'home' : ['review', 'home', 'integration'].includes(hash) ? hash : 'home';
     if (emptyReview) {
       history.replaceState(null, '', '#home');
-      if (!dialog.open) $('open-solo').click();
+      if (!dialog.open) openPicker('extract');
     }
     for (const id of ['review', 'home', 'integration']) $(id).hidden = id !== dest;
     document.querySelectorAll('nav a').forEach(a => {
@@ -774,6 +773,7 @@
       $('api-status').textContent = '请填写有效的 HTTP 或 HTTPS 服务地址。';
       return;
     }
+    if (selection === 'sam3d') picker.cancelCheck();
     const probeController = new AbortController(),
       probeTimeout = setTimeout(() => probeController.abort(), 5000);
     const seq = ++probeSeq;
@@ -796,12 +796,7 @@
         samStatus = (health ? '已连接 · ' : '待验证 · ') + base;
       }
       $('api-status').textContent = lastProbe + ' · ' + base;
-      $('privacy').textContent = (selection === 'team' ? '双视频 · 团队服务' : 'SAM3D') + ' · ' + base;
-      if (pendingInput && selection === 'sam3d' && location.hash === '#integration' && !dialog.open) {
-        const input = pendingInput;
-        pendingInput = '';
-        openPicker(input);
-      }
+      if (selection === 'sam3d') picker.showService(base);
     } catch (err) {
       if (seq !== probeSeq) return;
       lastProbe = '连接失败';
@@ -931,7 +926,12 @@
     picker.select(input);
     showDialog(dialog);
   }
-  $('open-solo').onclick = () => openPicker('extract');
+  $('open-solo').onclick = () => {
+    if (task) return;
+    openPicker('extract');
+    // Keep the native file picker inside the user's original click (including Safari).
+    picker.quickStart();
+  };
   $('open-upload').onclick = () => openPicker('pair');
   $('open-import').onclick = () => openPicker('files');
   $('review-upload').onclick = () => openPicker(s?.single ? 'extract' : 'pair');
@@ -991,14 +991,7 @@
     e.preventDefault();
     if (task) return;
     const {input: inputMode, source, base} = picker;
-    if (source === 'configure') {
-      pendingInput = inputMode;
-      closeDialog();
-      $('engine').value = 'sam3d';
-      engineInfo();
-      location.hash = 'integration';
-      return;
-    }
+    if (source === 'configure') return connectDefault();
     let f;
     if (inputMode === 'pair') {
       f = chosenFiles();
@@ -1071,17 +1064,16 @@
     pause();
     stopTask();
   });
-  route();
-  if (localHost) {
-    const ctrl = new AbortController();
-    const timeout = setTimeout(() => ctrl.abort(), 4000);
-    KpopAPI.health(defaultBase, ctrl.signal).then(h => {
-      if (probeSeq || h.service !== 'kpop' || h.mode !== 'sam3d' || !h.motion_jobs || h.status !== 'ok') return;
-      samBase = defaultBase;
-      samStatus = '已连接 · ' + samBase;
-      $('privacy').textContent = 'SAM3D · ' + samBase;
-      engine = 'sam3d';
+  function connectDefault() {
+    return picker.discover('docs/sam3d.json', ({base, checked}) => {
+      samBase = base;
+      samStatus = (checked ? '已连接 · ' : '待验证 · ') + base;
+      if ($('engine').value === 'sam3d' && (!$('api-base').value || $('api-base').value === defaultBase)) {
+        $('api-base').value = base;
+      }
       board();
-    }).catch(() => {}).finally(() => clearTimeout(timeout));
+    });
   }
+  route();
+  connectDefault();
 })();
