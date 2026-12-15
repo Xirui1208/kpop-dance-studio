@@ -5,6 +5,8 @@ from pathlib import Path
 import sys
 import threading
 import unittest
+import tempfile
+from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'server'))
@@ -93,6 +95,32 @@ class LocalServer(unittest.TestCase):
         with self.assertRaises(ValueError):
             coach.check_model('cloud')
         self.assertEqual(self.request('/server/worker.py')[0],404)
+
+class SavedJobs(unittest.TestCase):
+    def test_options_and_video_parse_together(self):
+        body=(b'--abc\r\nContent-Disposition: form-data; name="start_seconds"\r\n\r\n7.0\r\n'
+              b'--abc\r\nContent-Disposition: form-data; name="video"; filename="dance.mp4"\r\n'
+              b'Content-Type: video/mp4\r\n\r\nvideo-bytes\r\n--abc--\r\n')
+        self.assertEqual(server.upload_parts('multipart/form-data; boundary=abc',body),('.mp4',b'video-bytes',7.,'dance.mp4'))
+        with self.assertRaises(ValueError):
+            server.upload_parts('multipart/form-data; boundary=abc',body.replace(b'7.0',b'nan'))
+
+    def test_cached_jobs_include_start_and_survive_restart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            jobs=server.Jobs('sam3d',storage=folder)
+            with patch.object(jobs.pool,'submit'):
+                first=jobs.create('.mp4',b'video',0.,'a.mp4')
+                self.assertEqual(first,jobs.create('.mp4',b'video',0.,'a.mp4'))
+                different=jobs.create('.mp4',b'video',7.,'a.mp4')
+                self.assertNotEqual(first,different)
+            jobs.items[first].update(status='succeeded',result={'valid_frame_count':3})
+            jobs.save(first);jobs.close()
+            reopened=server.Jobs('sam3d',storage=folder)
+            self.assertEqual(reopened.get(first)['status'],'succeeded')
+            self.assertEqual(reopened.get(different)['error']['code'],'INTERRUPTED')
+            reopened.cleanup();self.assertEqual(len(reopened.listing()),2)
+            reopened.close()
+            self.assertTrue((Path(folder)/first/'job.json').exists())
 
 if __name__=='__main__':
     unittest.main()

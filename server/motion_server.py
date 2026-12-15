@@ -8,6 +8,7 @@ import math
 import mimetypes
 import re
 import shutil
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -33,7 +34,7 @@ STATIC.update(f.relative_to(ROOT).as_posix() for f in (ROOT/'docs/vendor/vision'
               if f.suffix in {'.mjs','.js','.wasm','.task'})
 
 
-def video_part(kind, body):
+def upload_parts(kind, body):
     if not kind.lower().startswith('multipart/form-data'):
         raise ValueError('请使用 multipart/form-data 上传。')
     msg = BytesParser(policy=default).parsebytes(
@@ -47,7 +48,17 @@ def video_part(kind, body):
     payload=videos[0].get_payload(decode=True)
     if not payload:
         raise ValueError('视频为空。')
-    return ext, payload
+    options=[p for p in msg.iter_parts() if p.get_param('name',header='content-disposition')=='start_seconds']
+    if len(options)>1: raise ValueError('开始时间只能设置一次。')
+    start=float(options[0].get_payload(decode=True).decode('ascii')) if options else 0.
+    if not math.isfinite(start) or start<0 or start>36000:
+        raise ValueError('开始秒数须在 0–36000 之间。')
+    filename=Path((videos[0].get_filename() or 'video').replace('\\','/')).name[:160]
+    return ext,payload,start,filename
+
+
+def video_part(kind,body):
+    return upload_parts(kind,body)[:2]
 
 
 def describe(out, job_id):
@@ -75,38 +86,66 @@ def describe(out, job_id):
 
 class Jobs:
     """One worker per process. Only publish the two final files after completion."""
-    def __init__(self, mode, project=None):
+    def __init__(self, mode, project=None, storage=None):
         self.mode=mode
         self.project=project
         self.pool=ThreadPoolExecutor(max_workers=1)
         self.lock=threading.Lock()
         self.items={}
-        self.tmp=tempfile.TemporaryDirectory(prefix='kpop-jobs-')
-        self.root=Path(self.tmp.name)
+        self.tmp=None if storage else tempfile.TemporaryDirectory(prefix='kpop-jobs-')
+        self.root=Path(storage or self.tmp.name).resolve()
+        self.root.mkdir(parents=True,exist_ok=True)
         self.cache={}
+        if storage:
+            for file in self.root.glob('*/job.json'):
+                try:
+                    item=json.loads(file.read_text(encoding='utf-8'))
+                    jid=file.parent.name
+                    if not re.fullmatch('[0-9a-f]{32}',jid) or item.get('job_id')!=jid: continue
+                    if item['status'] in ('running','queued'):
+                        item.update(status='failed',error={'code':'INTERRUPTED','message':'上次程序退出时任务尚未完成，请重新提交。'})
+                    self.items[jid]=item
+                except (ValueError,KeyError,OSError):
+                    logging.exception('Cannot read saved job %s',file)
+
+    def save(self,jid):
+        target=self.root/jid/'job.json';temp=target.with_suffix('.tmp')
+        temp.write_text(json.dumps({k:v for k,v in self.items[jid].items() if k!='finished'},ensure_ascii=False),encoding='utf-8')
+        temp.replace(target)
+
+    def listing(self):
+        with self.lock:
+            return sorted([dict(v) for v in self.items.values()],key=lambda v:v.get('created',0),reverse=True)
 
     def get(self,jid):
         with self.lock:
             item=self.items.get(jid)
             if not item:
                 return None
-            return {k:v for k,v in item.items() if k!='finished'}
+            result={k:v for k,v in item.items() if k!='finished'}
+            if item['status']=='running':
+                try: result.update(json.loads((self.root/jid/'progress.json').read_text(encoding='utf-8')))
+                except (OSError,ValueError): pass
+            return result
 
     def close(self):
         self.pool.shutdown(wait=True,cancel_futures=True)
-        self.tmp.cleanup()
+        if self.tmp: self.tmp.cleanup()
 
     def cleanup(self):
+        if self.tmp is None: return  # Local desktop results survive restarts.
         with self.lock:
             expired=[jid for jid,item in self.items.items() if 'finished' in item and
                      time.monotonic()-item['finished']>3600]
             for jid in expired:
                 self.cache={k:v for k,v in self.cache.items() if v!=jid}
                 del self.items[jid]
-                shutil.rmtree(self.root/jid,ignore_errors=True)
+                target=(self.root/jid).resolve()
+                if target.parent!=self.root: raise ValueError('Invalid job path')
+                shutil.rmtree(target,ignore_errors=True)
 
-    def create(self,ext,payload):
-        digest=hashlib.sha256(payload).digest()
+    def create(self,ext,payload,start_seconds=0.,filename='video'):
+        digest=hashlib.sha256(b'single-visibility-v2'+payload+str(float(start_seconds)).encode()).digest()
         jid=uuid.uuid4().hex
         folder=self.root/jid
         with self.lock:
@@ -115,33 +154,44 @@ class Jobs:
                 if 'finished' in self.items[old]:
                     self.items[old]['finished']=time.monotonic()
                 return old
-            if len(self.items)>=32:
+            if sum(v['status'] in ('running','queued') for v in self.items.values())>=32:
                 raise ValueError('本地任务已满，请稍后再试或重启本地服务。')
             folder.mkdir()
             src=folder/('input'+ext)
             src.write_bytes(payload)
             self.cache[digest]=jid
-            self.items[jid]=dict(job_id=jid,status='queued',mode=self.mode)
+            self.items[jid]=dict(job_id=jid,status='queued',mode=self.mode,filename=filename,
+                start_seconds=start_seconds,created=time.time())
+            self.save(jid)
         self.pool.submit(self.run,jid,src)
         return jid
 
     def run(self,jid,src):
         with self.lock:
             self.items[jid]['status']='running'
+            self.save(jid)
         try:
             out=src.parent/'output'
             out.mkdir()
-            subprocess.run([sys.executable,str(Path(__file__).with_name('worker.py').resolve()),
-                            str(src),str(out)],cwd=self.project,check=True,timeout=360)
+            with (src.parent/'worker.log').open('w',encoding='utf-8') as log:
+                subprocess.run([sys.executable,'-u',str(Path(__file__).with_name('worker.py').resolve()),
+                                str(src),str(out),str(self.items[jid]['start_seconds'])],
+                               cwd=self.project,check=True,timeout=1800,stdout=log,stderr=subprocess.STDOUT)
             changes={'status':'succeeded','result':describe(out,jid)}
         except Exception:
             logging.exception('Motion job %s failed',jid)
             changes={'status':'failed','error':{'code':'EXTRACTION_FAILED',
                      'message':'提取失败，请检查 SAM3D 环境、视频和服务端日志。'}}
+            try:
+                message=json.loads((src.parent/'failure.json').read_text(encoding='utf-8'))['message']
+                if message.startswith(('未找到可靠','Selected start')):
+                    changes['error']['message']='开始时间超出了视频长度，请重新设置。' if message.startswith('Selected start') else message
+            except (OSError,ValueError,KeyError): pass
         finally:
             src.unlink(missing_ok=True)
         with self.lock:
             self.items[jid].update(changes,finished=time.monotonic())
+            self.save(jid)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -180,6 +230,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path=urlsplit(self.path).path
+        if path=='/api/shutdown':
+            token=getattr(self.server,'shutdown_token',None)
+            if not token or not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+token):
+                return self.problem(403,'需要本机启动器凭证。')
+            if any(item['status'] in ('queued','running') for item in self.server.jobs.listing()):
+                return self.problem(409,'提取尚未结束，请等待任务完成后停止服务。')
+            self.reply(200,{'message':'本机服务正在停止。'})
+            threading.Thread(target=self.server.shutdown,daemon=True).start()
+            return
         if path not in {'/api/motion-jobs','/api/coach'}:
             return self.problem(404,'没有此接口。')
         if path=='/api/motion-jobs' and self.server.jobs.mode!='sam3d':
@@ -211,8 +270,8 @@ class Handler(BaseHTTPRequestHandler):
             with self.server.upload:
                 kind=self.headers.get('Content-Type','')
                 payload=self.rfile.read(length)
-                ext,content=video_part(kind,payload)
-                jid=self.server.jobs.create(ext,content)
+                ext,content,start,filename=upload_parts(kind,payload)
+                jid=self.server.jobs.create(ext,content,start,filename)
         except (ValueError,TypeError) as exc:
             return self.problem(422,str(exc))
         self.reply(202,dict(job_id=jid,status='queued'))
@@ -268,7 +327,9 @@ class Handler(BaseHTTPRequestHandler):
         jobs=self.server.jobs
         path=urlsplit(self.path).path
         if path=='/api/health':
-            return self.reply(200,dict(status='ok',mode=jobs.mode,service='kpop',motion_jobs=jobs.mode=='sam3d',coach_model=self.server.model))
+            return self.reply(200,dict(status='ok',mode=jobs.mode,service='kpop',motion_jobs=jobs.mode=='sam3d',coach_model=self.server.model,local_desktop=True,instance=getattr(self.server,'instance',None)))
+        if path=='/api/motion-jobs':
+            return self.reply(200,{'jobs':jobs.listing()})
         if path.startswith('/api/'):
             jobs.cleanup()
             match=re.fullmatch(r'/api/motion-jobs/([0-9a-f]{32})(?:/files/(normalized\.mp4|stage4_motion\.json))?',path)
@@ -288,10 +349,10 @@ class Handler(BaseHTTPRequestHandler):
     do_HEAD=do_GET
 
 
-def make_server(port=8000,mode='browser',project=None,model=None,allow_pages=False):
+def make_server(port=8000,mode='browser',project=None,model=None,allow_pages=False,storage=None):
     server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
     server.allow_pages=allow_pages
-    server.jobs=Jobs(mode,project)
+    server.jobs=Jobs(mode,project,storage)
     server.upload=threading.Lock()
     server.coach_lock=threading.Lock()
     server.model=model
@@ -305,6 +366,7 @@ if __name__=='__main__':
     parser.add_argument('--port',type=int,default=8000)
     parser.add_argument('--allow-pages',action='store_true',help='Allow the group GitHub Pages origin for SAM3D requests')
     parser.add_argument('--coach-model',help='An installed local Ollama vision model')
+    parser.add_argument('--storage',type=Path,help='Keep jobs and results in this local folder')
     args=parser.parse_args()
     if args.coach_model:
         try:
@@ -316,7 +378,7 @@ if __name__=='__main__':
         parser.error('请用 --project 指向包含 motion_extractor 的原始提取项目根目录。')
     if args.allow_pages and args.mode!='sam3d':
         parser.error('--allow-pages 仅适用于原始 SAM3D 服务。')
-    with make_server(args.port,args.mode,args.project,args.coach_model,args.allow_pages) as server:
+    with make_server(args.port,args.mode,args.project,args.coach_model,args.allow_pages,args.storage) as server:
         print(f'KPOP · {args.mode} · http://127.0.0.1:{server.server_port}/',flush=True)
         try:
             server.serve_forever()

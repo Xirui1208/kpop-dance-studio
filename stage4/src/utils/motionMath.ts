@@ -27,6 +27,17 @@ export function parseMotion(input:unknown,name='动作'):MotionData{
     prev=f.frame_idx
     const frame:MotionFrame=result.frames[i]
     frame.frame_idx=prev
+    if(f.joint_evidence!==undefined){
+      if(!f.joint_evidence||typeof f.joint_evidence!=='object'||Array.isArray(f.joint_evidence)||
+        Object.entries(f.joint_evidence).some(([k,v])=>!source.joint_names.includes(k)||!['supported_2d','inferred','derived','unknown'].includes(v)))
+        throw Error('joint_evidence 中包含无效关节或证据类型。')
+      frame.joint_evidence={...f.joint_evidence}
+    }
+    if(f.inferred_joints!==undefined){
+      if(!Array.isArray(f.inferred_joints)||f.inferred_joints.some(k=>typeof k!=='string'||!source.joint_names.includes(k)||f.joint_evidence?.[k]!=='inferred'))
+        throw Error('inferred_joints 必须对应模型推测的关节。')
+      frame.inferred_joints=[...f.inferred_joints]
+    }
     if(f.bone_quaternions!==undefined){
       if(!f.bone_quaternions||typeof f.bone_quaternions!=='object'||Array.isArray(f.bone_quaternions)||
         Object.values(f.bone_quaternions).some(q=>!Array.isArray(q)||q.length!==4||!q.every(Number.isFinite)))

@@ -13,6 +13,18 @@ const file=process.env.KPOP_MOTION;
 const run=(title,fn)=>test(title,{skip:!file && 'Set KPOP_MOTION to a motion recording'},fn);
 const real=()=>M.parse(JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'')));
 
+run('partial reconstruction evidence survives the component parser and rejects invalid tags',()=>{
+  const raw=JSON.parse(fs.readFileSync(file,'utf8'));
+  const i=raw.frames.findIndex(f=>f.valid!==false);
+  raw.frames[i].joint_evidence={left_ankle:'inferred',right_ankle:'supported_2d'};
+  raw.frames[i].inferred_joints=['left_ankle'];
+  const parsed=M.parse(raw);
+  assert.deepEqual(parsed.frames[i].inferred_joints,['left_ankle']);
+  assert.equal(parsed.frames[i].joint_evidence.right_ankle,'supported_2d');
+  raw.frames[i].inferred_joints=['right_ankle'];
+  assert.throws(()=>M.parse(raw),/inferred_joints/);
+});
+
 test('local player contains all runtime components',()=>{
   assert.equal(typeof KpopStageRuntime.DanceStage3D,'function');
   for(const item of ['pose_landmarker_lite.task','vision_bundle.mjs','wasm/vision_wasm_internal.wasm','wasm/vision_wasm_nosimd_internal.wasm']) {
@@ -195,9 +207,9 @@ test('motion-jobs contract returns the normalized video and its original motion 
     assert.equal(state.length,0);
   });
 
-test('Pages and full app expose a single file input for video-only practice', () => {
-  const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
-  for (const file of ['index.html', 'pages/template.html']) {
+test('local app accepts video-only practice and retired Pages directs users to V2', () => {
+  const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8').replace(/\r\n/g, '\n');
+  for (const file of ['index.html']) {
     const html = read(file);
     const panel = html.split('id="extract-input"')[1].split('</div>')[0];
     assert.equal((panel.match(/type="file"/g) || []).length, 1);
@@ -206,14 +218,13 @@ test('Pages and full app expose a single file input for video-only practice', ()
     assert.match(html, /id="open-solo" class="primary"/);
   }
   const page = read('docs/index.html');
-  for (const name of ['api.js', 'upload.js', 'pages/viewer.js']) {
-    assert.ok(page.includes(read(name)), name);
-  }
-  assert.match(page, /\/api\/motion-jobs/);
+  assert.equal(page, read('pages/template.html'));
+  assert.match(page, /2\.0\.0-local/);
+  assert.match(page, /a514ba65ec3add50c8ddd5c2be3424b53399497b/);
+  assert.doesNotMatch(page, /<script|type="file"|\/api\/motion-jobs/);
   for (const file of ['docs/index.html','app.js','index.html','pages/viewer.js','upload.js']) {
     assert.doesNotMatch(read(file), /KpopExtract|KpopCompare|KpopFallbackStage|pose_landmarker_lite|vision_bundle|src="(?:extract|compare|keyframe)\.js"/, file);
   }
-  assert.ok(page.includes(read('stage-adapter.js')));
   assert.match(read('stage-adapter.js'), /normalizeBodyScale: false/);
   assert.match(read('stage-adapter.js'), /follow: false/);
 });

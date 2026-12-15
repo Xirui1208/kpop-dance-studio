@@ -70,6 +70,8 @@ export interface MotionFrame {
   /** Explicit unavailable frame: keep timestamp and use an empty joint table. */
   valid?: boolean
   invalid_reason?: string | null
+  joint_evidence?: Record<string, 'supported_2d' | 'inferred' | 'derived' | 'unknown'>
+  inferred_joints?: string[]
   frame_idx: number
   timestamp: number
   joints_3d: Partial<Record<CoreJointName | DetailJointName, Vec3Tuple | null>>

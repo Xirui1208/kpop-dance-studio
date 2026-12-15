@@ -1,0 +1,22 @@
+[
+  {
+    "path": "models/sam3d/model.ckpt",
+    "bytes": 2109129346,
+    "sha256": "b5a2f9d305dd02626b967aa2e86021fba07065df66ce7a7e00ffb9664f150abf"
+  },
+  {
+    "path": "models/sam3d/assets/mhr_model.pt",
+    "bytes": 696110248,
+    "sha256": "352e271a6c42729c68554ceaea0c955e866970160c31e35506d782dc0f7377bc"
+  },
+  {
+    "path": "models/detector/20230928/yolox_onnx/yolox_tiny_8xb8-300e_humanart-6f3252f9/end2end.onnx",
+    "bytes": 20283006,
+    "sha256": "ceb11c07298f95c50d7c5abeb906d03340c85f23aa79e3e66966e7fb6c307250"
+  },
+  {
+    "path": "models/pose/20230831/rtmpose_onnx/rtmpose-s_simcc-body7_pt-body7_420e-256x192-acd4a1ef_20230504/end2end.onnx",
+    "bytes": 21890172,
+    "sha256": "9aeb635b83f86aea45cf45d85798f7eba1a162de8e0d721c44e54fe5eebaf47d"
+  }
+]

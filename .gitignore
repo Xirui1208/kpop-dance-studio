@@ -9,7 +9,15 @@ __pycache__/
 *.log
 uploads/
 jobs/
+local-data/
 weights/
+dist/
+output/
+*.zip
+*.bundle
+*.pt
+*.onnx
+*.pth.tr
 *.ckpt
 *.pth
 *.safetensors

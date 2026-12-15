@@ -1,5 +1,7 @@
 # DanceStage3D 1.3.0
 
+本地接口补充（2026-12-15）：`MotionFrame` 支持可选 `joint_evidence` 与 `inferred_joints`，解析器会验证并保留这些字段；宿主显示推测肢体提示，人体坐标驱动保持原实现。本次已重新进行 TypeScript 检查和 Vite 构建。
+
 来自组员交接的 `@mova/dance-stage-3d` 1.3.0。原组件声明 GPL-3.0，随附的 [GPL v3 文本](licenses/mannequin-js.txt)、[UAL 人偶来源](licenses/UAL-Source.txt)、[CC0 文本](licenses/UAL-CC0.txt) 和第三方声明保留在本目录。标准人偶由动作数据驱动，不还原舞者的个人外貌。
 
 ## 交接版本
