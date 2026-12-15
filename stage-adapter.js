@@ -8,7 +8,7 @@
       tracks,
       lastMotion,
       signature,
-      fallback,
+      message,
       suspended = false;
     let style = 'mannequin',
       camera = 'front',
@@ -25,27 +25,40 @@
       generation++;
       root?.unmount();
       root = null;
-      fallback?.destroy();
-      fallback = null;
+      message = null;
       el.replaceChildren();
       ready = false;
       sampledMs = null;
       signature = null;
     }
-    function fallbackView(failed) {
-      if (!fallback) {
-        teardown();
-        fallback = KpopFallbackStage.mount(el);
-        announce(failed ? '骨架兼容模式' : '等待动作数据');
-      }
-      fallback.setLayout(state.layout);
-      fallback.update(state);
-      sampledMs = state.currentTimeMs;
+    function showMessage(failed) {
+      const label = failed ? '3D 组件不可用' : '等待动作数据';
+      if (message === label) return;
+      teardown();
+      message = label;
+      const note = document.createElement('p');
+      note.className = 'empty';
+      note.style.cssText = 'display:grid;place-items:center;height:100%;padding:24px;text-align:center';
+      note.textContent = failed ? '无法显示组员的 3D 人体。请检查浏览器的 WebGL 支持并重新打开页面。' : '导入动作后可查看 3D 人体。';
+      el.append(note);
+      announce(label);
+    }
+    function fail(err) {
+      console.warn('Stage4:', err.message);
+      unsupported = true;
+      showMessage(true);
     }
     let unsupported = false, sampledMs = null;
     function draw() {
       if (!state || suspended) return;
-      if (!state.motionData || unsupported || !runtime) return fallbackView(!!state.motionData);
+      try {
+        renderStage();
+      } catch (err) {
+        fail(err);
+      }
+    }
+    function renderStage() {
+      if (!state.motionData || unsupported || !runtime) return showMessage(!!state.motionData);
       if (state.motionData !== lastMotion) {
         sampledMs = null;
         tracks = {
@@ -70,11 +83,9 @@
       const instance = generation;
       const onError = err => {
         if (instance !== generation) return;
-        console.warn('Stage4:', err.message);
         queueMicrotask(() => {
           if (instance !== generation) return;
-          unsupported = true;
-          fallbackView(true);
+          fail(err);
         });
       };
       const motionForProps = state.motionData;
@@ -96,7 +107,7 @@
         layoutMode: state.layout === 'overlay' ? 'overlay' : 'side-by-side',
         renderStyle: style,
         follow: false,
-        normalizeBodyScale: !!state.motionData.reference,
+        normalizeBodyScale: false,
         tintReference: true,
         mirror: state.mirror,
         activeIssue: issue.length ? {
@@ -133,7 +144,6 @@
       },
       reset() {
         camera = 'front';
-        fallback?.reset();
         draw();
       },
       setLayout(mode) {

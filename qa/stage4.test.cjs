@@ -24,7 +24,7 @@ test('the UI uses real input and valid element IDs',()=>{
   const html=read('index.html');
   const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
   assert.equal(new Set(ids).size,ids.length);
-  for(const [,id] of (read('app.js')+read('keyframe.js')+read('upload.js')).matchAll(/\$\('([^']+)'\)/g)) {
+  for(const [,id] of (read('app.js')+read('upload.js')).matchAll(/\$\('([^']+)'\)/g)) {
     assert.ok(ids.includes(id)||['playhead','tracking-head'].includes(id),id);
   }
   assert.doesNotMatch(html,/<video[^>]+src=|<source\b/);
@@ -94,13 +94,18 @@ run('one usable frame or broken chronology cannot produce a score',()=>{
 });
 
 test('pair preferences cannot redirect a single video to another model', async () => {
-  for (const pair of ['sam3d','team','browser']) {
-    assert.equal(KpopAPI.routeInput('extract', pair, ''), 'browser');
+  for (const pair of ['sam3d','team']) {
+    assert.equal(KpopAPI.routeInput('extract', pair, ''), 'configure');
     assert.equal(KpopAPI.routeInput('extract', pair, 'http://localhost'), 'sam3d');
     assert.equal(KpopAPI.routeInput('files', pair, ''), 'files');
     assert.equal(KpopAPI.routeInput('pair', pair, 'http://localhost'), pair);
   }
   assert.equal(KpopAPI.routeInput('pair', 'sam3d', ''), 'configure');
+  assert.throws(()=>KpopAPI.routeInput('pair','browser',''), /未选择有效/);
+  assert.equal(KpopAPI.routeInput('extract', 'browser', ''), 'configure');
+  assert.throws(()=>KpopAPI.checkEngine({metadata:{engine:'MediaPipe'}}), /其他提取模型/);
+  KpopAPI.checkEngine({metadata:{engine:'SAM 3D Body'}});
+  KpopAPI.checkEngine({metadata:{}});
   require('../extract.js');
   const signal = AbortSignal.abort();
   await assert.rejects(KpopExtract.run([new Blob()],signal), /有效的舞蹈视频/);
@@ -165,11 +170,18 @@ test('motion-jobs contract returns the normalized video and its original motion 
       }
     });
     const post = () => KpopAPI.extract(base,input,new AbortController().signal,()=>{});
-    const session = await post();
+    const session = await KpopAPI.extractClips(base,[input],new AbortController().signal,()=>{});
     assert.equal(state.length,0);
     assert.equal(session.user_url,base+result.normalized_video_url);
     assert.equal(session.motion.reference,null);
     assert.deepEqual(session.motion.user.frames,data.frames);
+    state = ['succeeded','succeeded'];
+    const pair = await KpopAPI.extractClips(base,[input,input],new AbortController().signal,()=>{});
+    assert.equal(pair.single,false);
+    assert.deepEqual(pair.motion.reference.frames,data.frames);
+    assert.deepEqual(pair.motion.user.frames,data.frames);
+    assert.equal(pair.alignment,undefined);
+    assert.equal(pair.metrics,undefined);
     state = ['succeeded'];
     result.frame_count++;
     await assert.rejects(post(),/统计与动作文件不一致/);
@@ -194,14 +206,19 @@ test('Pages and full app expose a single file input for video-only practice', ()
     assert.match(html, /id="open-solo" class="primary"/);
   }
   const page = read('docs/index.html');
-  for (const name of ['extract.js', 'upload.js', 'pages/viewer.js']) {
+  for (const name of ['api.js', 'upload.js', 'pages/viewer.js']) {
     assert.ok(page.includes(read(name)), name);
   }
-  assert.match(page, /'wasm-unsafe-eval'/);
-  assert.doesNotMatch(page, /\/api\/motion-jobs|\/api\/tasks/);
+  assert.match(page, /\/api\/motion-jobs/);
+  for (const file of ['docs/index.html','app.js','index.html','pages/viewer.js','upload.js']) {
+    assert.doesNotMatch(read(file), /KpopExtract|KpopCompare|KpopFallbackStage|pose_landmarker_lite|vision_bundle|src="(?:extract|compare|keyframe)\.js"/, file);
+  }
+  assert.ok(page.includes(read('stage-adapter.js')));
+  assert.match(read('stage-adapter.js'), /normalizeBodyScale: false/);
+  assert.match(read('stage-adapter.js'), /follow: false/);
 });
 
-test('video selection starts local processing only, never auto-uploads to SAM3D', () => {
+test('without SAM3D offer import, never auto-upload video or switch to local estimation', () => {
   const vm = require('node:vm');
   const fields = Object.create(null);
   const byId = id => fields[id] ??= {id, files:[], closest:()=>({classList:{toggle(){}}})};
@@ -216,26 +233,34 @@ test('video selection starts local processing only, never auto-uploads to SAM3D'
   });
   let base = '';
   const picker = window.KpopUpload(input => ({
-    source: KpopAPI.routeInput(input, 'browser', base), base
+    source: KpopAPI.routeInput(input, 'sam3d', base), base
   }), () => {});
   byId('upload-dialog').open = true;
   picker.select('extract');
-  assert.ok(submit.hidden);
+  assert.equal(submit.hidden, false);
+  assert.equal(submit.textContent, '连接 SAM3D');
+  assert.equal(byId('solo-picker').hidden, true);
+  assert.equal(byId('open-results').hidden, false);
+  byId('open-results').onclick();
+  assert.equal(picker.source, 'files');
+  picker.select('extract');
   assert.ok(byId('pair-input').hidden && byId('files-input').hidden);
   assert.equal(byId('extract-input').hidden, false);
   // A delayed health response cannot change the selected processing route.
   base = 'https://team.example';
   solo.files = [{name:'practice.mp4'}];
   solo.onchange();
-  assert.equal(starts, 1);
-  assert.equal(picker.source, 'browser');
+  assert.equal(starts, 0);
+  assert.equal(picker.source, 'configure');
   assert.equal(picker.base, '');
   assert.equal(submit.hidden, false);
   picker.select('extract');
   solo.onchange();
   assert.equal(picker.source, 'sam3d');
+  assert.equal(byId('solo-picker').hidden, false);
+  assert.equal(byId('open-results').hidden, true);
   assert.equal(picker.base, base);
-  assert.equal(starts, 1);
+  assert.equal(starts, 0);
   assert.match(submit.textContent,/上传并提取/);
   picker.select('files');
   assert.equal(picker.source, 'files');
@@ -289,4 +314,32 @@ test('a cropped leg or an unverified position cannot produce a rendered pose or 
   assert.equal(track.frames[4].timestamp, 4/15);
   assert.deepEqual(track.metadata.image_landmarks, [seen.image,null,null,null,seen.image]);
   assert.throws(()=>makeTrack([cropped, null, seen],15), /没有足够的全身动作/);
+});
+
+test('the SAM3D connector accepts the handoff with or without optional health and rejects a disabled service', async t => {
+  const signal = new AbortController().signal;
+  let reply = {status:'ok',mode:'sam3d',motion_jobs:true};
+  t.mock.method(globalThis,'fetch',async (url,options) => {
+    assert.equal(url,'https://team.example/api/health');
+    assert.equal(options.signal,signal);
+    return reply ? Response.json(reply) : new Response('',{status:404});
+  });
+  const check = () => KpopAPI.sam3dHealth('https://team.example',signal);
+  assert.equal(await check(), true);
+  reply = {status:'ok',mode:'browser',motion_jobs:false};
+  await assert.rejects(check(), /未启用 SAM3D/);
+  reply = null;
+  assert.equal(await check(), false);
+  await assert.rejects(KpopAPI.extractClips('',[new Blob(['video'])],signal,()=>{}), /请连接 SAM3D/);
+});
+
+test('an incompatible extraction service stops before any other model can run', async t => {
+  const calls = [];
+  t.mock.method(globalThis,'fetch',async (url, options)=>{
+    calls.push(url);
+    return Response.json({job_id:'wrong-model',mode:'mediapipe',status:'queued'});
+  });
+  await assert.rejects(KpopAPI.extractClips('https://team.example',[new Blob(['video'])],
+    new AbortController().signal,()=>{}),/没有启用 SAM3D/);
+  assert.deepEqual(calls, ['https://team.example/api/motion-jobs']);
 });

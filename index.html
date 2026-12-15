@@ -30,7 +30,7 @@
           <div class="hero-copy">
             <div class="eyebrow"><i></i> KINEMATIC POSE OBSERVATION PLATFORM</div>
             <h1>舞蹈<span>复盘室</span></h1>
-            <p>选一段练习视频，生成同步的 3D 人偶。<br>放慢速度、旋转视角，看清每一步。</p>
+            <p>用 SAM3D 动作同步回放视频与 3D 人偶。<br>放慢速度、旋转视角，看清每一步。</p>
             <div class="hero-actions">
               <button id="open-solo" class="primary"><span data-icon="film"></span>单人练习</button>
               <button id="open-upload" class="glass"><span data-icon="sync"></span>双视频对照</button>
@@ -38,7 +38,7 @@
             <button id="open-import"><span data-icon="layers"></span>导入已有动作文件<span data-icon="arrow"></span></button>
           </div>
         </div>
-        <div class="wrap privacy" id="privacy">本机识别 · 视频留在你的设备上</div>
+        <div class="wrap privacy" id="privacy">SAM3D 待连接 · 已有结果可在本机打开</div>
       </div>
     </section>
 
@@ -158,14 +158,13 @@
             <select id="engine">
               <option value="sam3d">SAM3D 提取服务 · 单视频和双视频</option>
               <option value="team">团队分析服务 · 仅双视频</option>
-              <option value="browser">本机 MediaPipe · 双视频设置</option>
             </select>
             <p class="sub" id="engine-info"></p>
-            <div id="remote-options" hidden>
+            <div id="remote-options">
               <label for="api-base">分析服务地址</label>
-              <input id="api-base" type="url" placeholder="http://127.0.0.1:8000">
+              <input id="api-base" type="url" required autocomplete="off" placeholder="http://127.0.0.1:8000">
             </div>
-            <button class="primary compact" id="save-mode">保存设置</button>
+            <button class="primary compact" id="save-mode">检测并启用</button>
           </form>
           <p id="api-status" role="status"></p>
         </article>
@@ -212,13 +211,14 @@
           <span id="solo-file-name">MP4、MOV 或 WebM</span>
           <input type="file" id="solo-file" accept="video/*,.mp4,.mov,.m4v,.webm" aria-label="选择一段舞蹈视频">
         </label>
-        <p class="sub" id="solo-info">选好后自动生成 3D 动作。建议单人全身入镜，时长不超过 2 分钟。</p>
+        <p class="sub" id="solo-info">连接 SAM3D 提取服务后，选择一段舞蹈视频。</p>
       </div>
       <div id="task-box" role="status" aria-live="polite">
         <span id="task-note"></span>
         <progress id="task-progress" max="100" hidden></progress>
       </div>
       <div class="actions">
+        <button class="secondary" type="button" id="open-results" hidden>导入组员结果</button>
         <button class="secondary" type="button" id="preview">本地预览</button>
         <button id="submit-task" class="primary compact" type="submit">提交分析</button>
         <button type="button" id="cancel-task" class="secondary" hidden>停止等待</button>
@@ -231,33 +231,16 @@
       <button id="close-help" class="icon" aria-label="关闭指南"><span data-icon="close"></span></button>
     </div>
     <h3>选择视频</h3><p>双视频对照适合同一段编舞的参考和练习。尽量从同一拍开始，保持机位稳定、全身入镜。建议使用 H.264 MP4。</p>
-    <h3>只练一段</h3><p>选择「单人练习」和一段舞蹈视频，本机识别会自动开始。首次使用时需联网加载模型。视频最长 2 分钟，建议单人全身入镜。多人或遮挡可能引起误跟踪。左右方向键可逐帧回看。</p>
+    <h3>只练一段</h3><p>在「分析设置」连接组员的 SAM3D 服务，再点「单人练习」选择视频。确认发送地址后点「上传并提取」。左右方向键可逐帧回看。</p>
     <h3>使用组员的提取结果</h3><p>点「导入结果」，选择同一次 SAM3D 任务的标准化视频和 Stage4 动作文件。也可以在「分析设置」连接 SAM3D，确认地址后上传视频。</p>
-    <h3>找到差异</h3><p>双视频会自动对齐动作。点击误差曲线或分段建议定位，选择 0.5× 或循环练习。缺少跟踪的时段会留空。评分衡量动作相似度，节奏依据匹配动作的时间差估算。</p>
+    <h3>双视频对照</h3><p>两段 SAM3D 动作按各自原始时间同步播放。可用半速或循环观察同一段动作。时间轴标出练习侧的有效帧和缺失帧。</p>
     <h3>换个角度看</h3><p>青色表示参考，白色表示练习。选「自由」可拖动旋转，「叠加」可对照关节。灰色时间段没有可靠动作。镜面观看只改变画面方向。</p>
-  </dialog>
-  <dialog id="keyframe-dialog" aria-labelledby="key-title">
-    <div class="dialoghead">
-      <h2 id="key-title">关键帧对照</h2>
-      <button id="close-keyframe" class="icon" aria-label="关闭对照"><span data-icon="close"></span></button>
-    </div>
-    <canvas id="stills" width="1040" height="584"></canvas>
-    <p id="key-observation" class="sub"></p>
-    <div id="coach-text" aria-live="polite"></div>
-    <div class="actions">
-      <button id="ask-coach" class="secondary" hidden>请本机模型分析</button>
-      <a class="primary compact" id="download-keyframe" download="comparison.jpg">保存关键帧</a>
-    </div>
   </dialog>
   <div id="notice" class="toast" role="status" hidden></div>
   <script src="vendor/stage4.js"></script>
   <script src="motion.js"></script>
-  <script src="stage.js"></script>
   <script src="stage-adapter.js"></script>
   <script src="api.js"></script>
-  <script src="extract.js" data-vision-root="./docs/vendor/vision/"></script>
-  <script src="compare.js"></script>
-  <script src="keyframe.js"></script>
   <script src="upload.js"></script>
   <script src="app.js"></script>
 </body>

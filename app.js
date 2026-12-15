@@ -50,14 +50,7 @@
   function empty(where, message) {
     where.replaceChildren(node('p', message, 'empty'));
   }
-  let deck = window.KpopStageAdapter || window.KpopFallbackStage;
-  let stage;
-  try {
-    stage = deck.mount($('stage'));
-  } catch {
-    deck = window.KpopFallbackStage;
-    stage = deck.mount($('stage'));
-  }
+  const stage = KpopStageAdapter.mount($('stage'));
   const M = KpopMotion;
   const localHost = ['localhost', '127.0.0.1'].includes(location.hostname);
   let s,
@@ -77,37 +70,30 @@
     apiBase = '',
     probeSeq = 0,
     lastProbe = '尚未连接',
-    stageFault = '',
     taskState = '尚未提交',
-    engine = 'browser',
+    engine = 'sam3d',
+    pendingInput = '',
     samBase = '',
-    samStatus = '未连接，使用本机识别';
+    samStatus = '未连接，可导入组员结果';
   const defaultBase = localHost ? location.origin : '';
   apiBase = defaultBase;
   $('api-base').value = apiBase;
   const sources = {
-    browser: '本机估算 · MediaPipe',
     import: 'Stage4 导入',
     extracted: 'SAM3D 服务',
     local: '视频预览',
     api: '团队服务'
   };
   const engines = {
-    browser: '本机 MediaPipe',
     sam3d: 'SAM3D',
     team: '团队服务'
   };
   // Importing a result never sends files. Service selections live in this page only.
   function engineInfo() {
     const value = $('engine').value;
-    $('remote-options').hidden = value === 'browser';
-    $('api-base').required = value !== 'browser';
-    $('api-base').disabled = value === 'browser';
-    $('save-mode').textContent = value === 'browser' ? '双视频使用本机分析' : '检测并启用';
     $('api-base').value = value === 'sam3d' ? samBase || defaultBase : engine === 'team' ? apiBase : '';
     $('engine-info').textContent = {
-      browser: '此设置用于双视频。单人练习默认在本机识别，连接 SAM3D 后将使用组员服务。',
-      sam3d: '请填提取服务的根地址。单视频直接用返回的标准化视频和 Stage4 动作。双视频将分别提取后在本机比对。',
+      sam3d: '请填提取服务的根地址。单视频直接用返回的标准化视频和 Stage4 动作。双视频将分别提取后按原始时间同步回放。',
       team: '双视频发送至已部署的团队服务，使用其评分和报告。单人练习的处理方式保持不变。'
     }[value];
   }
@@ -123,13 +109,12 @@
   });
   function stageLabels() {
     if (!s) return;
-    const basic = $('stage').dataset.engine === '骨架兼容模式' || deck === KpopFallbackStage;
-    $('camera').hidden = $('stage-style').hidden = basic || !s.motion;
-    $('stage-mode').hidden = !!s.single || !s.motion;
-    $('stage-reset').hidden = !s.motion;
-    $('stage-title').textContent = basic ? '兼容骨架' : $('stage-style').textContent === '骨架' ? '3D 人体' : '3D 骨架';
-    $('stage-legend').hidden = !s.motion;
-    $('stage-legend').innerHTML = s.single ? basic ? '骨架兼容模式' : '跟随视频时间' : (basic ? '<i class="blue"></i>参考<i class="pink"></i>练习' : '<i class="cyan"></i>参考<i class="white"></i>练习') + (s.metrics ? '<i class="red"></i>偏差' : '');
+    const failed = $('stage').dataset.engine === '3D 组件不可用';
+    $('camera').hidden = $('stage-style').hidden = $('stage-reset').hidden = failed || !s.motion;
+    $('stage-mode').hidden = failed || !!s.single || !s.motion;
+    $('stage-title').textContent = failed ? '3D 组件不可用' : $('stage-style').textContent === '骨架' ? '3D 人体' : '3D 骨架';
+    $('stage-legend').hidden = failed || !s.motion;
+    $('stage-legend').innerHTML = s.single ? '跟随视频时间' : '<i class="cyan"></i>参考<i class="white"></i>练习' + (s.metrics ? '<i class="red"></i>偏差' : '');
   }
   $('stage').addEventListener('stagechange', () => {
     stageLabels();
@@ -195,20 +180,7 @@
       mirror: $('mirror').checked,
       layout
     };
-    try {
-      stage.update(state);
-    } catch {
-      if (deck !== KpopFallbackStage) {
-        try {
-          stage.destroy?.();
-        } catch {}
-        deck = KpopFallbackStage;
-        stage = deck.mount($('stage'));
-        stageFault = '外接组件出错，已切换内置视口';
-        stage.update(state);
-        notice(stageFault);
-      }
-    }
+    stage.update(state);
   }
   function renderTime(ms) {
     if (!s) return;
@@ -235,7 +207,7 @@
         appearance_mismatch: '舞者外观不匹配',
         motion_jump: '动作位置突变'
       }[frame.invalid_reason];
-      $('frame-readout').textContent = '第 ' + (frame.frame_idx + 1) + ' 帧 · ' + (lost ? (reason || '跟踪中断') + '，人体隐藏' : '动作有效');
+      $('frame-readout').textContent = '第 ' + (frame.frame_idx + 1) + ' 帧 · ' + (lost ? (reason || '跟踪中断') + ' · 提取结果无效帧' : '动作有效');
       $('step-back').disabled = !ready || frame === s.motion.user.frames[0];
       $('step-next').disabled = !ready || frame === s.motion.user.frames.at(-1);
       $('frame-readout').classList.toggle('missing', lost);
@@ -283,7 +255,7 @@
   function clearSelection() {
     intervalId = null;
     markIntervals();
-    if (ready) $('player-status').textContent = s.compareError || '';
+    if (ready) $('player-status').textContent = '';
   }
   function markIntervals() {
     for (const el of document.querySelectorAll('[data-focus-id]')) el.setAttribute('aria-pressed', String(el.dataset.focusId === intervalId));
@@ -424,8 +396,8 @@
     $('camera').value = 'front';
     const tracking = s.tracked && !s.metrics;
     $('motion-panel').hidden = !tracking;
-    $('compare-panel').hidden = !!tracking;
-    $('chart-title').textContent = tracking ? '跟踪时间轴' : '动作误差';
+    $('compare-panel').hidden = !s.metrics;
+    $('chart-title').textContent = tracking ? '跟踪时间轴' : s.metrics ? '动作误差' : '双视频预览';
     $('chart-hint').innerHTML = tracking ? '紫色有效 · 灰色缺失' : '<i class="red"></i>点击红区定位';
     $('chart-hint').hidden = !tracking && !s.metrics?.intervals?.length;
     sound = 0;
@@ -440,9 +412,6 @@
     $('speed').value = '1';
     $('session-title').textContent = s.title;
     $('source-tag').textContent = sources[s.source];
-    if (s.source === 'import' && /mediapipe/i.test(s.motion.user.metadata?.engine || '')) {
-      $('source-tag').textContent = 'MediaPipe 文件';
-    }
     $('source-tag').className = 'chip';
     $('player-status').textContent = '正在加载视频…';
     controls(false);
@@ -467,21 +436,7 @@
       }
       if (s.source === 'api' && (s.duration_ms > ud * 1000 + 65 || (s.alignment?.slice(-1)[0]?.[1] ?? s.duration_ms) > rd * 1000 + 65)) throw Error('分析时间轴超过媒体时长，请检查视频和对齐映射。');
       s.duration_ms = Math.min(s.duration_ms || Infinity, Math.round(ud * 1000), s.alignment ? Infinity : Math.round(rd * 1000));
-      if (s.tracked && !s.single) {
-        try {
-          Object.assign(s, KpopCompare.compare(s.motion.reference, s.motion.user));
-          s.duration_ms = Math.min(s.duration_ms, Math.round(ud * 1000));
-          $('motion-panel').hidden = true;
-          $('compare-panel').hidden = false;
-          $('chart-title').textContent = '动作误差';
-          $('chart-hint').hidden = !s.metrics.intervals.length;
-          $('chart-hint').innerHTML = '<i class="red"></i>点击红区定位';
-          if (s.metrics.mirrored) user.classList.add('mirrored');
-        } catch (err) {
-          s.compareError = err.message;
-          console.warn(err);
-        }
-      }
+      // The service owns the motion. Play both tracks at their native timestamps.
       if (original !== s.duration_ms || s.tracked) drawResult();
       setupExports();
       $('stepper').hidden = !s.single || !s.tracked;
@@ -492,7 +447,7 @@
       // Skip initial identity-acquisition gaps without removing frames or changing timestamps.
       const initial = first ? Math.ceil(first.timestamp * 1000) : 0;
       seek(initial);
-      $('player-status').textContent = s.compareError || '';
+      $('player-status').textContent = '';
       updateMeta();
       board();
       return true;
@@ -593,7 +548,7 @@
     for (const f of fragments.filter(x => x.start < duration).slice(0, 5)) {
       cue(Math.min(duration, f.start + .25 / track.fps), f.valid ? '跟踪有效' : '跟踪中断', f.count + ' 帧 · ' + (f.valid ? '可以换角度观察动作。' : '暂时隐藏人体，不填补动作。'));
     }
-    cues.append(node('p', s.single ? '覆盖率指动作文件中有效帧的比例。缺失帧按原始时间保留，人体暂时隐藏。' : s.compareError || '时间轴显示练习侧跟踪情况。'));
+    cues.append(node('p', s.single ? '覆盖率只统计有效帧。灰色区间由提取结果标记，播放器保留原始时间，暂时隐藏人偶。' : '两段动作按原始时间同步播放。时间轴显示练习侧的跟踪情况。'));
   }
   function chart() {
     const container = $('chart'),
@@ -602,7 +557,7 @@
     chips.replaceChildren();
     if (s.tracked && !s.metrics) return motionSummary();
     if (!s.metrics) {
-      empty(container, '提交分析后可查看误差曲线和重点片段。');
+      empty(container, '当前仅播放视频。导入配套动作文件或连接 SAM3D 后可查看跟踪时间轴。');
       return;
     }
     const svg = svgNode('svg', {
@@ -737,12 +692,6 @@
       b.dataset.focusId = i.id;
       b.setAttribute('aria-pressed', 'false');
       rep.append(b);
-      if (s.source === 'browser' && Number.isFinite(i.peak_ms)) {
-        rep.append(button('查看关键帧', () => {
-          pause();
-          KpopKeyframe.show(s, i, card);
-        }, 'keyframe-link'));
-      }
     }
   }
   function setupExports() {
@@ -778,24 +727,16 @@
     });
     $('exports').hidden = !list.childElementCount;
   }
-  document.addEventListener('coach-update', () => {
-    if (s?.metrics) setupExports();
-  });
   $('clear-session').onclick = () => {
     pause();
     ++loadSeq;
     mediaAbort?.abort();
     stage.suspend?.(true);
-    if (deck !== KpopFallbackStage) stage.destroy?.();else stage.update({
-      motionData: null,
-      currentTimeMs: 0,
-      layout: 'side'
-    });
+    stage.destroy();
     s?.exports?.forEach(u => URL.revokeObjectURL(u));
     s?.owned?.forEach(u => URL.revokeObjectURL(u));
     s = null;
     ready = false;
-    KpopExtract.clear();
     for (const v of videos) {
       v.removeAttribute('src');
       v.load();
@@ -811,7 +752,7 @@
   function board() {
     const b = $('board-status');
     b.replaceChildren();
-    const rows = [['单视频 · SAM3D', samStatus], ['双视频', engines[engine]], ['数据来源', s ? sources[s.source] : '尚未选择视频'], ['视频状态', ready ? '已就绪' : s ? '未就绪' : '等待导入'], ['3D 组件', s?.motion ? stageFault || $('stage').dataset.engine || '等待渲染' : '等待动作数据'], ['动作比对', s?.metrics ? s.metrics.intervals.length + ' 个标记区间' : '暂无评分'], ['分析任务', taskState], ['双视频连接', engine === 'browser' ? '本机处理' : engine === 'sam3d' ? samStatus : lastProbe]];
+    const rows = [['单视频 · SAM3D', samStatus], ['双视频', engines[engine]], ['数据来源', s ? sources[s.source] : '尚未选择视频'], ['视频状态', ready ? '已就绪' : s ? '未就绪' : '等待导入'], ['3D 组件', s?.motion ? $('stage').dataset.engine || '等待渲染' : '等待动作数据'], ['动作比对', s?.metrics ? s.metrics.intervals.length + ' 个标记区间' : '暂无评分'], ['分析任务', taskState], ['双视频连接', engine === 'sam3d' ? samStatus : lastProbe]];
     for (const [k, v] of rows) {
       const row = node('div');
       row.append(node('dt', k), node('dd', v));
@@ -825,17 +766,10 @@
   $('api-form').onsubmit = async e => {
     e.preventDefault();
     const selection = $('engine').value;
-    if (selection === 'browser') {
-      probeSeq++;
-      engine = selection;
-      $('api-status').textContent = '已启用双视频本机分析。单视频设置保持不变。';
-      $('privacy').textContent = '单人练习按当前设置处理 · 双视频在本机识别';
-      board();
-      return;
-    }
     let base;
     try {
       base = KpopAPI.baseURL($('api-base').value);
+      if (location.protocol === 'https:' && !base.startsWith('https://')) throw Error();
     } catch {
       $('api-status').textContent = '请填写有效的 HTTP 或 HTTPS 服务地址。';
       return;
@@ -847,19 +781,12 @@
     $('api-status').textContent = '正在连接…';
     board();
     try {
-      // The handoff specifies job endpoints, but no mandatory health endpoint.
-      let health;
-      try {
-        health = await KpopAPI.health(base, probeController.signal);
-      } catch (err) {
-        if (selection !== 'sam3d' || ![404, 405].includes(err.status)) throw err;
-      }
+      const health = selection === 'sam3d'
+        ? await KpopAPI.sam3dHealth(base, probeController.signal)
+        : await KpopAPI.health(base, probeController.signal);
       if (seq !== probeSeq) return;
-      if (health && (health.status !== 'ok' || selection === 'sam3d' && (health.motion_jobs === false || health.mode && health.mode !== 'sam3d') || selection === 'team' && health.service === 'kpop')) {
-        $('api-status').textContent = selection === 'sam3d' ? '该地址未启用 SAM3D。请填写组员的提取服务地址，或返回首页导入结果。' : '该地址未提供所选服务。当前设置没有改变。';
-        lastProbe = '服务不匹配';
-        board();
-        return;
+      if (selection === 'team' && (health?.status !== 'ok' || health.service === 'kpop')) {
+        throw Error('该地址未提供团队分析服务。');
       }
       apiBase = base;
       engine = selection;
@@ -870,10 +797,15 @@
       }
       $('api-status').textContent = lastProbe + ' · ' + base;
       $('privacy').textContent = (selection === 'team' ? '双视频 · 团队服务' : 'SAM3D') + ' · ' + base;
-    } catch {
+      if (pendingInput && selection === 'sam3d' && location.hash === '#integration' && !dialog.open) {
+        const input = pendingInput;
+        pendingInput = '';
+        openPicker(input);
+      }
+    } catch (err) {
       if (seq !== probeSeq) return;
       lastProbe = '连接失败';
-      $('api-status').textContent = '连接失败，请检查服务地址、跨域设置及 /api/health。';
+      $('api-status').textContent = err instanceof TypeError || probeController.signal.aborted ? '连接失败，请检查服务地址和跨域设置。' : err.message;
     } finally {
       clearTimeout(probeTimeout);
     }
@@ -1022,14 +954,14 @@
   dialog.addEventListener('close', () => {
     if (task) {
       stopTask();
-      taskState = picker.source === 'browser' ? '已停止分析' : '已停止等待';
+      taskState = picker.source === 'files' ? '已停止导入' : '已停止等待';
       board();
     }
   });
   $('cancel-task').onclick = () => {
     stopTask();
-    taskState = picker.source === 'browser' ? '已停止分析' : '已停止等待';
-    taskDisplay(picker.source === 'browser' ? '已停止本机分析，可重新选择视频。' : picker.source === 'files' ? '已停止导入。' : '已停止等待。服务端任务可能仍在运行。', null);
+    taskState = picker.source === 'files' ? '已停止导入' : '已停止等待';
+    taskDisplay(picker.source === 'files' ? '已停止导入。' : '已停止等待。服务端任务可能仍在运行。', null);
     board();
   };
   function chosenFiles() {
@@ -1060,6 +992,7 @@
     if (task) return;
     const {input: inputMode, source, base} = picker;
     if (source === 'configure') {
+      pendingInput = inputMode;
       closeDialog();
       $('engine').value = 'sam3d';
       engineInfo();
@@ -1091,21 +1024,13 @@
         const pairs = await Promise.all(($('use-reference').checked ? ['track', 'standard'] : ['track']).map(key => M.localPair($(key + '-clip').files[0], $(key + '-data').files[0])));
         if (task !== controller) return;
         if (controller.signal.aborted) throw Error('读取文件超时。');
+        for (const pair of pairs) KpopAPI.checkEngine(pair.data);
         result = M.localSession(pairs);
-      } else if (source === 'browser') {
-        result = await KpopExtract.run(f || [$('solo-file').files[0]], controller.signal, taskDisplay);
       } else if (source === 'sam3d') {
-        if (!f) result = await KpopAPI.extract(base, $('solo-file').files[0], controller.signal, taskDisplay);else {
-          const [refClip, userClip] = await Promise.all(f.map((file, i) => KpopAPI.extract(base, file, controller.signal, msg => taskDisplay((i ? '练习' : '参考') + ' · ' + msg))));
-          result = M.session({
-            url: userClip.user_url,
-            data: userClip.motion.user
-          }, {
-            url: refClip.user_url,
-            data: refClip.motion.user
-          }, 'extracted');
-        }
-      } else result = await KpopAPI.analyze(base, f, $('goal').value, controller.signal, taskDisplay);
+        result = await KpopAPI.extractClips(base, f || [$('solo-file').files[0]], controller.signal, taskDisplay);
+      } else if (source === 'team' && inputMode === 'pair') {
+        result = await KpopAPI.analyze(base, f, $('goal').value, controller.signal, taskDisplay);
+      } else throw Error('请先连接 SAM3D。');
       if (task !== controller) {
         result.owned?.forEach(u => URL.revokeObjectURL(u));
         return;

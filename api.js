@@ -1,4 +1,4 @@
-// Single boundary between the player and member 3's FastAPI service.
+// SAM3D jobs and the optional team comparison service.
 (() => {
   function baseURL(value) {
     const url = new URL(value);
@@ -158,7 +158,7 @@
         const data = KpopMotion.parse(await json(media(result.motion_url), {
           signal
         }));
-        if (/mediapipe/i.test(data.metadata?.engine || '')) throw Error('服务返回了其他模型的动作，请检查 SAM3D 服务配置。');
+        checkEngine(data);
         const total = data.frames.length,
           valid = data.frames.filter(f => f.valid !== false).length;
         for (const [key, value] of Object.entries({
@@ -180,16 +180,48 @@
       await wait(1200, signal);
     }
   }
+  // Stage4 1.3.0 exports can omit engine. Never infer a model from joint coordinates.
+  function checkEngine(data) {
+    const engine = data.metadata?.engine;
+    if (engine && !/sam[ _-]?3d/i.test(engine)) throw Error('该动作文件标明了其他提取模型，请使用组员的 SAM3D 结果。');
+  }
+  async function sam3dHealth(base, signal) {
+    let health;
+    try {
+      health = await json(base + '/api/health', {signal});
+    } catch (error) {
+      // /api/health is optional in the handoff. Verify the job on submission.
+      if ([404, 405].includes(error.status)) return false;
+      throw error;
+    }
+    if (health?.status !== 'ok' || health.motion_jobs === false || (health.mode && health.mode !== 'sam3d')) {
+      throw Error('该地址未启用 SAM3D，请检查提取服务。');
+    }
+    return true;
+  }
+  async function extractClips(base, files, signal, report) {
+    if (!base || ![1, 2].includes(files?.length) || files.some(f => !f?.size)) {
+      throw Error('请连接 SAM3D 服务并选择视频。');
+    }
+    if (files.length === 1) return extract(base, files[0], signal, report);
+    const [reference, practice] = await Promise.all(files.map((file, i) =>
+      extract(base, file, signal, msg => report((i ? '练习' : '参考') + ' · ' + msg))));
+    const clip = session => ({url: session.user_url, data: session.motion.user});
+    return KpopMotion.session(clip(practice), clip(reference), 'extracted');
+  }
   // Single-video jobs are independent of the optional two-video service.
   function routeInput(input, pairEngine, samBase) {
     if (input === 'files') return 'files';
-    if (input === 'extract') return samBase ? 'sam3d' : 'browser';
+    if (input === 'extract') return samBase ? 'sam3d' : 'configure';
     if (input === 'pair' && pairEngine === 'sam3d') return samBase ? 'sam3d' : 'configure';
-    if (input === 'pair' && ['team', 'browser'].includes(pairEngine)) return pairEngine;
+    if (input === 'pair' && pairEngine === 'team') return pairEngine;
     throw Error('未选择有效的处理方式。');
   }
   window.KpopAPI = {
     routeInput,
+    checkEngine,
+    extractClips,
+    sam3dHealth,
     baseURL,
     extract,
     validate,
