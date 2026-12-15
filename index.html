@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>KPOP · 舞蹈复盘室</title>
+  <title>KPOP · 舞蹈复盘室 · V2 本地新版</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2313141d'/%3E%3Cpath d='M13 44 24 18m-1 32 15-36M37 44 48 18' stroke='%23c5a2ff' stroke-width='8'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="studio.css">
 </head>
@@ -40,6 +40,11 @@
         </div>
         <div class="wrap privacy" id="privacy" data-online="false" role="status">正在检测 SAM3D 提取服务…</div>
       </div>
+      <section class="wrap" id="local-history" hidden style="padding-top:28px;padding-bottom:32px">
+        <div class="sectionhead"><h2>本机任务记录</h2><button id="refresh-jobs" class="secondary">刷新记录</button></div>
+        <div id="local-jobs" class="intervals"></div>
+        <p class="sub">结果保存在这台电脑上，重新打开程序后仍可回放。</p>
+      </section>
     </section>
 
     <section id="review" class="page wrap workspace" hidden>
@@ -205,6 +210,11 @@
         </div>
       </div>
       <div id="extract-input">
+        <p class="sub">自动等待可重建的人体出现。局部遮挡或脚踝出画时继续重建，并标记推测关节；躯干严重不可用时隐藏人体。</p>
+        <details><summary>可选：手动跳过片头</summary>
+        <label for="start-seconds">开始秒数（默认自动等待）</label>
+        <input id="start-seconds" type="number" min="0" max="36000" step="0.1" value="0">
+        <p class="sub">保持 0 即可自动识别；只在你希望明确跳过一段画面时填写。视频时间轴始终保留。</p></details>
         <label id="solo-picker" class="filebox extract-box">
           <span data-icon="upload"></span>
           <b>选择一段舞蹈视频</b>
@@ -231,7 +241,7 @@
       <button id="close-help" class="icon" aria-label="关闭指南"><span data-icon="close"></span></button>
     </div>
     <h3>选择视频</h3><p>双视频对照适合同一段编舞的参考和练习。尽量从同一拍开始，保持机位稳定、全身入镜。建议使用 H.264 MP4。</p>
-    <h3>只练一段</h3><p>服务上线后，在首页点「上传舞蹈视频」，选好文件会自动上传、提取并打开回放。左右方向键可逐帧回看。</p>
+    <h3>只练一段</h3><p>选择视频后自动等待可重建的人体，无需填写起始时间。缺少局部肢体线索时仍重建完整人体，并提示哪些关节为推测。左右方向键可逐帧回看；历史结果可从首页“本机任务记录”打开。</p>
     <h3>使用组员的提取结果</h3><p>点「导入结果」，选择同一次 SAM3D 任务的标准化视频和 Stage4 动作文件。</p>
     <h3>双视频对照</h3><p>两段 SAM3D 动作按各自原始时间同步播放。可用半速或循环观察同一段动作。时间轴标出练习侧的有效帧和缺失帧。</p>
     <h3>换个角度看</h3><p>青色表示参考，白色表示练习。选「自由」可拖动旋转，「叠加」可对照关节。灰色时间段没有可靠动作。镜面观看只改变画面方向。</p>

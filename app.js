@@ -205,8 +205,15 @@
         legs_occluded_or_truncated: '腿部被遮挡或出画',
         appearance_mismatch: '舞者外观不匹配',
         motion_jump: '动作位置突变'
+        ,confirming_body: '正在确认身体可见性'
+        ,torso_unreliable: '躯干可见线索不足'
+        ,lower_body_unavailable: '下半身不可见'
+        ,body_evidence_insufficient: '身体可见线索不足'
+        ,before_selected_start: '指定开始时间之前'
       }[frame.invalid_reason];
-      $('frame-readout').textContent = '第 ' + (frame.frame_idx + 1) + ' 帧 · ' + (lost ? (reason || '跟踪中断') + ' · 提取结果无效帧' : '动作有效');
+      const estimated=(frame.inferred_joints || []).filter(k=>/_(shoulder|elbow|wrist|hip|knee|ankle)$/.test(k));
+      const label=k=>k.replace('left_','左').replace('right_','右').replace('shoulder','肩').replace('elbow','肘').replace('wrist','腕').replace('hip','髋').replace('knee','膝').replace('ankle','踝');
+      $('frame-readout').textContent = '第 ' + (frame.frame_idx + 1) + ' 帧 · ' + (lost ? (reason || '跟踪中断') + ' · 提取结果无效帧' : estimated.length ? '完整人体 · ' + estimated.map(label).join('、') + '为模型推测' : '动作有效');
       $('step-back').disabled = !ready || frame === s.motion.user.frames[0];
       $('step-next').disabled = !ready || frame === s.motion.user.frames.at(-1);
       $('frame-readout').classList.toggle('missing', lost);
@@ -508,7 +515,8 @@
       fill = node('i');
     fill.style.width = pct + '%';
     line.append(fill);
-    const info = node('div', valid + ' 帧有效 · ' + (total - valid) + ' 帧缺失 · 共 ' + total + ' 帧', 'coverage-info');
+    const inferred=track.frames.filter(f=>f.valid!==false&&(f.inferred_joints||[]).some(k=>/_(shoulder|elbow|wrist|hip|knee|ankle)$/.test(k))).length;
+    const info = node('div', valid + ' 帧可回放 · ' + (total - valid) + ' 帧缺失 · 共 ' + total + ' 帧' + (inferred ? '；其中 '+inferred+' 帧含推测肢体' : ''), 'coverage-info');
     $('motion-stats').replaceChildren(head, line, info);
     function locate(sec) {
       if (!ready) return;
@@ -930,7 +938,7 @@
     if (task) return;
     openPicker('extract');
     // Keep the native file picker inside the user's original click (including Safari).
-    picker.quickStart();
+    // Show start-time selection before the local file picker uploads automatically.
   };
   $('open-upload').onclick = () => openPicker('pair');
   $('open-import').onclick = () => openPicker('files');
@@ -1020,7 +1028,9 @@
         for (const pair of pairs) KpopAPI.checkEngine(pair.data);
         result = M.localSession(pairs);
       } else if (source === 'sam3d') {
-        result = await KpopAPI.extractClips(base, f || [$('solo-file').files[0]], controller.signal, taskDisplay);
+        const startSeconds = inputMode === 'extract' ? Number($('start-seconds').value) : 0;
+        if (!Number.isFinite(startSeconds) || startSeconds < 0) throw Error('开始时间须为非负秒数。');
+        result = await KpopAPI.extractClips(base, f || [$('solo-file').files[0]], controller.signal, taskDisplay, {startSeconds});
       } else if (source === 'team' && inputMode === 'pair') {
         result = await KpopAPI.analyze(base, f, $('goal').value, controller.signal, taskDisplay);
       } else throw Error('请先连接 SAM3D。');
@@ -1046,6 +1056,7 @@
         taskLock(false);
       }
       board();
+      refreshJobs();
     }
   };
   for (const v of videos) v.addEventListener('error', () => {
@@ -1074,6 +1085,47 @@
       board();
     });
   }
+  async function refreshJobs() {
+    if (!localHost) return;
+    try {
+      const response = await fetch('/api/motion-jobs', {cache:'no-store'});
+      if (!response.ok) return;
+      const {jobs} = await response.json();
+      if (!Array.isArray(jobs)) return;
+      $('local-history').hidden = false;
+      $('local-jobs').replaceChildren();
+      if (!jobs.length) empty($('local-jobs'), '还没有本机任务，选择视频即可开始。');
+      for (const job of jobs.slice(0,30)) {
+        const label = {succeeded:'打开回放', running:'查看进度', queued:'排队中', failed:'失败'}[job.status];
+        const row = node('div', null, 'panel');
+        row.append(node('p', `${job.filename || '舞蹈视频'} · ${new Date(job.created * 1000).toLocaleString()}`));
+        if (job.status === 'failed') row.append(node('p',job.error?.message || '处理失败，请重新选择视频。','sub'));
+        else row.append(button(label, async () => {
+          if (task) return;
+          const controller = new AbortController(); task = controller;
+          openHistoryProgress();
+          try {
+            const result = await KpopAPI.resume(location.origin, job.job_id, controller.signal, taskDisplay);
+            if (task !== controller) return;
+            task = null; taskLock(false); closeDialog();
+            location.hash = 'review'; await loadSession(result);
+          } catch (error) {
+            if (!controller.signal.aborted) taskDisplay(error.message);
+          } finally {
+            if (task === controller) {task=null;taskLock(false);}
+            refreshJobs();
+          }
+        }, 'secondary'));
+        $('local-jobs').append(row);
+      }
+    } catch { /* History is optional for external services. */ }
+  }
+  function openHistoryProgress() {
+    picker.select('extract'); showDialog(dialog); taskLock(true);
+    taskDisplay('正在读取本机任务…');
+  }
+  $('refresh-jobs').onclick = refreshJobs;
   route();
   connectDefault();
+  refreshJobs();
 })();

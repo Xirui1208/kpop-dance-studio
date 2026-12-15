@@ -1,85 +1,55 @@
-# KPOP · 舞蹈复盘室
+# KPOP · 舞蹈复盘室 V2（本地新版）
 
-[打开舞蹈复盘室](https://xirui1208.github.io/kpop-dance-studio/)
+**当前维护版本：`2.0.0-local`。请使用 `main` 分支。旧网页版已废弃，保留在 [legacy-web 分支](https://github.com/Xirui1208/kpop-dance-studio/tree/legacy-web)，不要按旧版网页部署教程运行。**
 
-前端按组员 1 的 SAM3D 接口约定提交任务，使用组员 4 的 DanceStage3D 1.3.0 组件同步回放标准化视频和动作。公开版和本机版均不运行浏览器姿态估算，也不在前端重新评分。
+上传单人舞蹈视频，在本机完成人体姿态提取，再同步回放原动作和 3D 人偶。浏览器是本地应用界面，计算由本机 Python / WSL CUDA 完成，无需部署网站或云服务器。
 
-| 手里有什么 | 怎么打开 |
+| 版本 | 用途 | 状态 |
+| --- | --- | --- |
+| `main` / `2.0.0-local` | Windows 本地提取与回放 | **新版，继续维护** |
+| `legacy-web` | 原 GitHub Pages 网页版 | **旧版，停止维护** |
+
+## 如何使用新版
+
+**已配置提取环境的电脑：** 下载或克隆本仓库，双击 `启动本机版.cmd`；结束后台服务时双击 `停止本机服务.cmd`。如果提取工程在其他位置，设置环境变量 `KPOP_SAM3D_PROJECT` 指向该工程。普通使用不需要 Node.js 或重新构建前端。
+
+**首次在新电脑使用：** 仓库已有前端、服务、提取和所需 SAM3D 源码，但不包含大模型权重、已安装的 Python / WSL 系统和显卡驱动。先按 [环境迁移说明](runtime/环境迁移说明.md) 配置 Windows + NVIDIA + WSL2，再按 [模型准备](extractor/models/README.md) 放置权重。仅下载 GitHub ZIP 不能直接开始 GPU 提取。
+
+**只想看已有结果：** 用 Python 启动 `python server/motion_server.py --port 8064`，打开 `http://127.0.0.1:8064/`，导入配套的 `normalized.mp4` 与 `stage4_motion.json`。这个模式不启用 GPU 提取。
+
+完整操作见 [本机版使用说明](本机版使用说明.md)，版本变化见 [CHANGELOG](CHANGELOG.md)。
+
+## 新版处理规则
+
+- 视频开头没有足够人体线索时自动输出空帧，满足条件后自动开始；手动跳过片头是可选项。
+- 小腿、脚踝出画或局部遮挡时，允许 SAM3D 推测完整人体，界面注明推测关节；严重躯干或下半身缺失仍为空帧。
+- 不做身份保持或追错人判断；镜头切到其他人物时可能继续处理其他人物。
+- 空帧保留时间轴，不跨空帧补动作；跟踪覆盖率不是动作精度或舞蹈评分。
+- 标准化视频、提取结果和任务历史保存在本机 `local-data/`，不提交到 GitHub。
+
+## 代码位置
+
+| 内容 | 位置 |
 | --- | --- |
-| 已有组员的提取结果 | 点「导入已有动作文件」，选择配套的 `normalized.mp4` 和 `stage4_motion.json`，再点「打开动作」。文件只在本机读取。 |
-| 小组服务已上线 | 首页点「上传舞蹈视频」，选一个文件。网页自动提交并在完成后打开视频和 3D 人偶。 |
-| 只有原视频，还没有服务地址 | 请提取端同学用原项目生成上述两个文件，或按[服务接入说明](docs/motion-jobs.md)提供在线接口。 |
+| 本地界面、任务与同步回放 | `index.html`、`app.js`、`api.js` |
+| 本机启动、HTTP 接口与任务队列 | `start-local.ps1`、`server/` |
+| 提取模块、SAM3D 代码与测试 | `extractor/` |
+| 人体渲染源码与预构建文件 | `stage4/`、`vendor/stage4.js` |
+| 安装记录与第三方许可 | `runtime/` |
+| 旧网址的迁移提示 | `pages/template.html` → `docs/index.html` |
 
-GitHub Pages 只托管前端。交接包提供了原始 GPU 结果、渲染组件和 HTTP 接口草案，未提供托管中的 GPU 服务。小组在 [docs/sam3d.json](docs/sam3d.json) 中统一填一次 HTTPS 服务根地址即可。地址留空时不接收新视频。页面不包含演示视频或预设分数。
+`extract.js`、`compare.js`、`keyframe.js`、`stage.js`、`pages/viewer.js` 及 `docs/vendor/vision/` 是留存兼容代码，当前单人提取入口不加载它们。新功能请接 `extractor/` 与 `server/`，不要恢复旧浏览器姿态估算入口。
 
-## 本机运行
+## 开发与验证
 
-在仓库根目录打开终端，使用 Python 3.9 或更新版本。
-
-```sh
-python3 server/motion_server.py --port 8064
-```
-
-在 Safari 打开 [本机首页](http://127.0.0.1:8064/)。Windows 可将命令中的 `python3` 换成 `py -3`。关闭服务用 Ctrl+C。这个地址只在运行服务的电脑上可用。通过 HTTP 或 HTTPS 访问页面，直接双击 HTML 会受到本地模块加载限制。
-
-## 单视频复盘
-
-**已经有组员的提取结果**
-
-1. 点击「导入已有动作文件」，或在选择窗口切换到「导入结果」。
-2. 选择同一次任务的 `normalized.mp4` 和 `stage4_motion.json`，点击「打开动作」。文件在浏览器内读取。请保留标准化视频，原片可能有不同的起始时间或帧率。时长匹配无法证明两份文件来自同一次任务。
-3. 点击「上一帧」「下一帧」或使用左右方向键核对。可以暂停、拖动、切换速度和视角、切换人体或骨架。点右侧关键片段跳转到相应位置。
-4. 跟踪覆盖率为有效帧数除以总帧数。它只表示有多少帧可以显示人体，不能衡量关节精度或舞蹈水平。灰色区间按文件中的无效标记隐藏人体，时间继续推进。界面帧号从 1 开始，JSON 的 frame_idx 从 0 开始。
-
-**使用组员的 SAM3D 处理新视频**
-
-1. 提取端同学用原有 GPU 环境启动服务，按[接入说明](docs/motion-jobs.md)完成小组部署。使用本机封装时，前端优先识别同源的 SAM3D 服务。使用 GitHub Pages 时，网站自动读取仓库中的小组配置。「分析设置」可以临时指定服务供联调。
-2. 查看首页显示的接收地址，点击「上传舞蹈视频」。选定一段视频即上传。网页轮询任务，成功后同步打开服务返回的标准化视频和动作。停止等待会终止页面轮询，后台任务可能继续。
-3. 「导出结果」可保存动作和视频。「清空」释放本页文件。刷新网页时重新读取小组配置，已选文件不会自动上传。
-
-## 双视频对照
-
-- 「双视频对照」可以本地预览两段视频。连接 SAM3D 后，也可以分别提交参考和练习视频，或在「导入结果」勾选参考组，直接打开两组配套文件。
-- 复盘按各自原始时间同步播放至较短视频结束。时间轴显示练习侧的跟踪情况。不会自动左右翻转、填补缺帧、重排时间或生成分数。镜面观看只影响显示。
-- 本机开发版另保留组员双视频分析服务的[对接入口](docs/comparison.md)。只有明确选择该服务才会向它提交两段视频并显示其报告。单人练习始终走 SAM3D。
-
-## 小组协作
-
-在自己的分支上修改代码，提交前运行下方测试。通过拉取请求说明改动、验证方法和涉及的接口，便于其他组员复核。请将练习视频、动作 JSON、个人配置、模型权重和本机运行输出留在本地。仓库中保留了运行前端所需的浏览器组件和第三方声明。
-
-| 想修改的内容 | 对应文件 |
-| --- | --- |
-| 完整版界面和后端连接 | 根目录 `index.html`、`app.js`、`api.js`、`server/` |
-| 分享版入口和控件 | `pages/template.html`、`pages/viewer.js` |
-| 两个版本共用的选片、接口与回放逻辑 | `upload.js`、`api.js`、`studio.css`、`assets/studio.jpg`、`motion.js`、`stage-adapter.js` |
-| 三维渲染组件 | `stage4/src/`，构建结果为 `vendor/stage4.js` |
-
-### 发布分享页
-
-GitHub Pages 的发布来源选择 `main` 分支的 `/docs` 目录。分享页使用 `docs/index.html` 和 `docs/sam3d.json`。Python 和 GPU 服务需要独立运行。
-
-仅更新 `docs/sam3d.json` 时无需重新构建网页。改动分享版入口、共用文件或渲染组件后，在仓库根目录执行以下命令。构建脚本只使用 Python 标准库，将样式、脚本、图片和渲染组件源码及许可打包到 `docs/index.html`。请把这个生成文件和源文件一起提交，在源文件中做修改。
+改动前端源文件无需重建整站；修改 `stage4/src/` 后需构建渲染组件。旧网址提示更新后执行 `python pages/build.py`。请使用自己的工作分支，通过 Pull Request 合并到 `main`。
 
 ```sh
-python3 pages/build.py
-python3 pages/build.py --check
-python3 -m http.server 8087 --bind 127.0.0.1 --directory docs
-```
-
-在浏览器打开 [本机分享页预览](http://127.0.0.1:8087/)。检查未连接提示、提交和轮询、双视频同步、已有结果导入与逐帧回看。分享页没有预置素材。
-
-## 文件和验收
-
-- `app.js` 管理表单、状态、播放器与逐帧操作。`api.js` 对接任务服务，`motion.js` 校验 Stage4 和时间轴。
-- `stage-adapter.js` 把 Stage4 交给组员的渲染组件。WebGL 初始化失败时显示提示。源码和许可证见 [组件说明](stage4/README.md)。
-- `server/worker.py` 对接原项目的 `motion_extractor.sam3d.extract_motion`。模型、推理环境与完整提取工程由提取端提供。
-- `extract.js`、`compare.js`、`keyframe.js`、`stage.js` 和 `docs/vendor/vision/` 保留作历史代码。两个网页入口均不加载它们。测试套件中包含这些旧模块的独立回归测试。
-- 前端实测环境为 macOS Safari。其他浏览器、GPU 新视频提取和外部团队服务仍需在对应环境联调。
-
-在仓库根目录执行以下测试。Node.js 建议使用 22 或更新版本。最后一行需要真实的配套视频和动作文件，推荐使用交接包中的原始文件。测试通过本地请求替身校验任务状态和返回字段，使用真实动作逐帧检查坐标、时间戳和缺失标记。该测试不会向外上传文件，也不会启动 GPU。
-
-```sh
-python3 -B qa/server_test.py
+python -B qa/server_test.py
 node --test qa/stage4.test.cjs
-KPOP_MOTION="/path/to/stage4_motion.json" KPOP_VIDEO="/path/to/normalized.mp4" node --test qa/stage4.test.cjs
+python pages/build.py --check
 ```
+
+前端测试中的真实动作检查需要设置 `KPOP_MOTION` 和 `KPOP_VIDEO`；未设置时会跳过对应项。在已配置提取环境中进入 `extractor/` 执行 `python -m unittest discover -s tests`。源码包中的 31 项提取检查有 2 项依赖额外权重或本地样例，缺少资产时明确跳过；当前源码独立验证为 29 项通过、2 项跳过。
+
+V2 已在开发电脑完成两段视频的 GPU 提取和 Edge 回放，尚未在另一台全新电脑完成安装验收。权重和源码分别遵守各自许可，详见 [环境与许可说明](runtime/环境迁移说明.md)。

@@ -3,3 +3,7 @@ vendor/** -text linguist-vendored=true
 docs/vendor/** -text linguist-vendored=true
 *.glb binary
 *.jpg binary
+
+pages/template.html -text
+extractor/vendor/** linguist-vendored=true -whitespace
+runtime/licenses/** -whitespace

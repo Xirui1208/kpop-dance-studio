@@ -123,9 +123,13 @@
     }
   }
   // Module 1 returns a single normalized video and a timed Stage4 track, never scores.
-  async function extract(base, file, signal, report) {
+  async function extract(base, file, signal, report, options = {}) {
     const form = new FormData();
     form.append('video', file);
+    if (options.startSeconds) {
+      if (!Number.isFinite(options.startSeconds) || options.startSeconds < 0) throw Error('开始时间须为非负秒数。');
+      form.append('start_seconds', String(options.startSeconds));
+    }
     const path = base + '/api/motion-jobs';
     report('正在上传舞蹈视频…');
     const created = await json(path, {
@@ -136,6 +140,11 @@
     });
     if (typeof created.job_id !== 'string' || !created.job_id) throw Error('提取服务没有返回任务编号。');
     if (created.mode && created.mode !== 'sam3d') throw Error('该服务没有启用 SAM3D 提取。');
+    return resume(base, created.job_id, signal, report);
+  }
+  async function resume(base, jobId, signal, report) {
+    const path = base + '/api/motion-jobs';
+    const created = {job_id:jobId};
     const statusURL = path + '/' + encodeURIComponent(created.job_id);
     const media = raw => {
       if (typeof raw !== 'string' || !raw.trim()) throw Error('提取结果缺少视频或动作地址。');
@@ -177,7 +186,7 @@
         }, null, 'extracted');
       }
       if (!['running', 'queued'].includes(job.status)) throw Error('未知的提取任务状态。');
-      report(job.status === 'queued' ? '任务已排队…' : '正在提取动作…');
+      report(job.message || (job.status === 'queued' ? '任务已排队…' : '正在提取动作…'));
       await wait(1200, signal);
     }
   }
@@ -223,11 +232,11 @@
     if (!base.startsWith('https://') && !local) throw Error('提取服务需要 HTTPS 地址。');
     return {base, checked:await sam3dHealth(base, signal)};
   }
-  async function extractClips(base, files, signal, report) {
+  async function extractClips(base, files, signal, report, options = {}) {
     if (!base || ![1, 2].includes(files?.length) || files.some(f => !f?.size)) {
       throw Error('请连接 SAM3D 服务并选择视频。');
     }
-    if (files.length === 1) return extract(base, files[0], signal, report);
+    if (files.length === 1) return extract(base, files[0], signal, report, options);
     const [reference, practice] = await Promise.all(files.map((file, i) =>
       extract(base, file, signal, msg => report((i ? '练习' : '参考') + ' · ' + msg))));
     const clip = session => ({url: session.user_url, data: session.motion.user});
@@ -249,6 +258,7 @@
     defaultSAM3D,
     baseURL,
     extract,
+    resume,
     validate,
     analyze,
     health: (base, signal) => json(base + '/api/health', {
