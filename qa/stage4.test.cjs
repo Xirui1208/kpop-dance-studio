@@ -220,7 +220,7 @@ test('local app accepts video-only practice and retired Pages directs users to V
   const page = read('docs/index.html');
   assert.equal(page, read('pages/template.html'));
   assert.match(page, /2\.0\.0-local/);
-  assert.match(page, /legacy-web/);
+  assert.match(page, /a514ba65ec3add50c8ddd5c2be3424b53399497b/);
   assert.doesNotMatch(page, /<script|type="file"|\/api\/motion-jobs/);
   for (const file of ['docs/index.html','app.js','index.html','pages/viewer.js','upload.js']) {
     assert.doesNotMatch(read(file), /KpopExtract|KpopCompare|KpopFallbackStage|pose_landmarker_lite|vision_bundle|src="(?:extract|compare|keyframe)\.js"/, file);

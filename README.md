@@ -1,13 +1,13 @@
 # KPOP · 舞蹈复盘室 V2（本地新版）
 
-**当前维护版本：`2.0.0-local`。请使用 `main` 分支。旧网页版已废弃，保留在 [legacy-web 分支](https://github.com/Xirui1208/kpop-dance-studio/tree/legacy-web)，不要按旧版网页部署教程运行。**
+**当前维护版本：`2.0.0-local`。请使用 `main` 分支。旧网页版已废弃，保留在 [旧网页版快照 a514ba6](https://github.com/Xirui1208/kpop-dance-studio/tree/a514ba65ec3add50c8ddd5c2be3424b53399497b)，不要按旧版网页部署教程运行。**
 
 上传单人舞蹈视频，在本机完成人体姿态提取，再同步回放原动作和 3D 人偶。浏览器是本地应用界面，计算由本机 Python / WSL CUDA 完成，无需部署网站或云服务器。
 
 | 版本 | 用途 | 状态 |
 | --- | --- | --- |
 | `main` / `2.0.0-local` | Windows 本地提取与回放 | **新版，继续维护** |
-| `legacy-web` | 原 GitHub Pages 网页版 | **旧版，停止维护** |
+| 旧版快照 `a514ba6` | 原 GitHub Pages 网页版 | **旧版，停止维护** |
 
 ## 如何使用新版
 
